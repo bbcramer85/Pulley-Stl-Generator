@@ -18,10 +18,24 @@
     rotZ: 0.72,
     zoom: 1,
   };
+  const batteryProjectHashes = {
+    dryCellBattery: "#vintage-dry-cell",
+    miadyDryCellBattery: "#miady-dry-cell",
+  };
   const projectPreviewViews = {
     speedReductionBracket: {
       rotX: 0,
       rotZ: 0,
+      zoom: 1,
+    },
+    dryCellBattery: {
+      rotX: -0.74,
+      rotZ: -0.28,
+      zoom: 1,
+    },
+    miadyDryCellBattery: {
+      rotX: -0.74,
+      rotZ: -0.28,
       zoom: 1,
     },
   };
@@ -40,6 +54,7 @@
   let statusOverride = "";
   let statusOverrideVariant = "";
   let isExporting = false;
+  let rebuildVersion = 0;
   let view = {
     ...defaultMeshView,
     showDxfDimensions: false,
@@ -73,6 +88,7 @@
     const key = options.projectKey || projectKey;
     const project = projectConfigs[key];
     if (!project) return;
+    const version = ++rebuildVersion;
     if (options.clearStatus !== false) {
       statusOverride = "";
       statusOverrideVariant = "";
@@ -83,15 +99,41 @@
       const raw = normalizeParams(key, nextParams, unit, deletedFeatures);
       const validated = project.validate(raw);
       warnings = validated.warnings;
-      mesh = project.generate(validated.params);
-      derived = mesh.derived;
+      if (batteryProjectHashes[key] && warnings.some(isBlockingWarning)) {
+        mesh = null;
+        derived = null;
+        return;
+      }
+      const generated = project.generate(validated.params);
+      if (generated instanceof Promise) {
+        mesh = null;
+        derived = null;
+        statusOverride = "Building the enclosure…";
+        generated.then((result) => {
+          if (version !== rebuildVersion) return;
+          mesh = result;
+          derived = result.derived;
+          statusOverride = "";
+        }).catch(handleGenerationError);
+      } else {
+        mesh = generated;
+        derived = generated.derived;
+      }
     } catch (error) {
+      handleGenerationError(error);
+    }
+
+    function handleGenerationError(error) {
+      if (version !== rebuildVersion) return;
       console.error(error);
       warnings = [
         project.exportType === "dxf"
           ? "Unable to generate this drawing. Try reducing hole, slot, or bore sizes."
-          : "Unable to generate this geometry. Try reducing spoke curve, spoke width, or radius.",
+          : batteryProjectHashes[key]
+            ? "Unable to generate the battery enclosure. Try restoring the default dimensions."
+            : "Unable to generate this geometry. Try reducing spoke curve, spoke width, or radius.",
       ];
+      statusOverride = "";
       mesh = null;
       derived = null;
     }
@@ -120,6 +162,10 @@
       return;
     }
     const nextProject = projectConfigs[nextProjectKey];
+    if (batteryProjectHashes[nextProjectKey] || batteryProjectHashes[projectKey]) {
+      const hash = batteryProjectHashes[nextProjectKey] || "";
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
+    }
     projectKey = nextProjectKey;
     applyDefaultPreviewView(nextProjectKey);
     rebuild(paramsByProject[nextProjectKey], { projectKey: nextProjectKey });
@@ -261,7 +307,7 @@
     };
   }
 
-  function syncWorkspaceFromHash() {
+  function syncWorkspaceFromHash(event) {
     const previousProjectKey = projectKey;
     if (["#calculator", "#rpm-calculator"].includes(window.location.hash)) {
       workspace = "speed";
@@ -272,13 +318,17 @@
       return;
     }
 
-    workspace = window.location.hash === "#gaskets" ? "gaskets" : "models";
-    if (alignProjectToWorkspace()) {
+    const hash = window.location.hash;
+    workspace = hash === "#gaskets" ? "gaskets" : "models";
+    const linkedProject = Object.keys(batteryProjectHashes).find((key) => batteryProjectHashes[key] === hash);
+    if (linkedProject) projectKey = linkedProject;
+    alignProjectToWorkspace();
+    if (projectKey !== previousProjectKey) {
       applyDefaultPreviewView(projectKey);
-    }
-    if (projectKey !== previousProjectKey && mesh) {
-      rebuild(paramsByProject[projectKey], { projectKey });
-      fitDxfPreviewAfterLayout(projectConfigs[projectKey]);
+      if (event) {
+        rebuild(paramsByProject[projectKey], { projectKey });
+        fitDxfPreviewAfterLayout(projectConfigs[projectKey]);
+      }
     }
   }
 
@@ -293,7 +343,7 @@
           ? "#tractor"
           : nextWorkspace === "gaskets"
             ? "#gaskets"
-            : "";
+            : batteryProjectHashes[projectKey] || "";
     const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
     window.history.replaceState(null, "", nextUrl);
     if (projectKey !== previousProjectKey) {

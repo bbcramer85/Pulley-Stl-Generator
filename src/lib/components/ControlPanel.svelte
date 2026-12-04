@@ -146,4 +146,7 @@
   </div>
 
   <p class={`status ${statusVariant}`.trim()}>{statusText}</p>
+  {#if project.buildGuideUrl}
+    <p class="status"><a href={project.buildGuideUrl} target="_blank" rel="noopener"><u>Print and wiring guide</u></a></p>
+  {/if}
 </aside>

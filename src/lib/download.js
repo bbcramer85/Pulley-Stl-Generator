@@ -35,10 +35,11 @@ export async function downloadModel({ engine, project, params, mesh, unit }) {
     return;
   }
 
-  const fileName = `${project.filePrefix}-${cleanDimension}${unit}.stl`;
+  const suffix = mesh.fileSuffix ? `-${mesh.fileSuffix}` : "";
+  const fileName = `${project.filePrefix}-${cleanDimension}${unit}${suffix}.stl`;
   const stlScale = 25.4;
   const exportResult = project.onePieceStl ? await createOnePieceStlMesh(mesh, { scale: stlScale }) : null;
-  const exportMesh = exportResult?.mesh || mesh;
+  const exportMesh = exportResult?.mesh || (mesh.exportTriangles ? { triangles: mesh.exportTriangles } : mesh);
   const exportScale = exportResult ? 1 : stlScale;
   const blob = new Blob([engine.meshToAsciiStl(exportMesh, project.stlName, exportScale)], {
     type: "model/stl;charset=utf-8",

@@ -63,7 +63,7 @@ export async function createOnePieceStlMesh(mesh, { scale = STL_MM_SCALE } = {})
   }
 }
 
-async function loadManifoldModule() {
+export async function loadManifoldModule() {
   if (!manifoldModulePromise) {
     const moduleUrl = publicAssetUrl("vendor/manifold/manifold.js");
     manifoldModulePromise = import(/* @vite-ignore */ moduleUrl).then(async ({ default: initManifold }) => {
