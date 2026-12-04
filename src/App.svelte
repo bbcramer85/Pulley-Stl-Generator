@@ -19,18 +19,12 @@
     zoom: 1,
   };
   const batteryProjectHashes = {
-    dryCellBattery: "#vintage-dry-cell",
-    miadyDryCellBattery: "#miady-dry-cell",
+    miadyDryCellBattery: "#vintage-dry-cell",
   };
   const projectPreviewViews = {
     speedReductionBracket: {
       rotX: 0,
       rotZ: 0,
-      zoom: 1,
-    },
-    dryCellBattery: {
-      rotX: -0.74,
-      rotZ: -0.28,
       zoom: 1,
     },
     miadyDryCellBattery: {
@@ -319,7 +313,11 @@
       return;
     }
 
-    const hash = window.location.hash;
+    let hash = window.location.hash;
+    if (hash === "#miady-dry-cell") {
+      hash = batteryProjectHashes.miadyDryCellBattery;
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
+    }
     workspace = hash === "#gaskets" ? "gaskets" : "models";
     const linkedProject = Object.keys(batteryProjectHashes).find((key) => batteryProjectHashes[key] === hash);
     if (linkedProject) projectKey = linkedProject;

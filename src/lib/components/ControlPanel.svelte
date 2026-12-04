@@ -142,8 +142,16 @@
       <h2>Battery case hardware</h2>
       <p>As an Amazon Associate I earn from qualifying purchases.</p>
       <ul>
-        {#each hardwareLinks as link}
-          <li><a href={link.href} target="_blank" rel="sponsored noopener noreferrer">{link.label} <small>(paid link)</small></a></li>
+        {#each hardwareLinks as link (link.href)}
+          <li>
+            <a class="affiliate-card" href={link.href} target="_blank" rel="sponsored noopener noreferrer">
+              <img src={link.image} alt="" width="96" height="76" loading="lazy" />
+              <span class="hardware-copy">
+                {link.label}
+                <small>Shop on Amazon (paid link)</small>
+              </span>
+            </a>
+          </li>
         {/each}
       </ul>
     </section>
@@ -190,13 +198,29 @@
 
   .hardware-links ul {
     display: grid;
-    gap: 6px;
-    padding-inline-start: 18px;
+    list-style: none;
+    gap: 8px;
+    padding: 0;
   }
 
-  .hardware-links a {
-    color: var(--teal-dark);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+  .hardware-links .affiliate-card {
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+  }
+
+  .hardware-links img {
+    width: 96px;
+    height: 76px;
+    object-fit: contain;
+  }
+
+  .hardware-copy {
+    display: grid;
+    gap: 4px;
+  }
+
+  .hardware-copy small {
+    font-weight: 500;
   }
 </style>

@@ -1,5 +1,5 @@
 import { legacy } from "./legacy.js";
-import { dryCellBattery, miadyDryCellBattery } from "./dry-cell-battery.js";
+import { miadyDryCellBattery } from "./dry-cell-battery.js";
 
 export const projectOrder = [
   "flatBeltPulley",
@@ -10,7 +10,6 @@ export const projectOrder = [
   "shaftSpacer",
   "lineshaftHanger",
   "speedReductionBracket",
-  "dryCellBattery",
   "miadyDryCellBattery",
   "headGasket",
   "roundIgnitorGasket",
@@ -28,7 +27,6 @@ export const projectKeysByCategory = {
     "shaftSpacer",
     "lineshaftHanger",
     "speedReductionBracket",
-    "dryCellBattery",
     "miadyDryCellBattery",
   ],
   gaskets: ["headGasket", "roundIgnitorGasket", "squareIgnitorGasket", "dripOilerGasket"],
@@ -52,7 +50,6 @@ export function createProjectConfigs() {
   const squareIgnitorControlGroups = ignitorControlGroupsForStyle(engine.ignitorGasketControlGroups, "square");
 
   return {
-    dryCellBattery,
     miadyDryCellBattery,
     flatBeltPulley: {
       label: "Flat Belt Pulley",

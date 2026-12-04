@@ -1,6 +1,6 @@
-# Sealed lead-acid dry-cell replica
+# Vintage dry-cell replica
 
-Open **3D Models → SLA Dry Cell**. Choose the closest battery size to set the case diameter, height, and floor locators. The default is the Miady MH1270 with the factory F2 tabs facing up. Measure the battery through the tips of its tabs before printing. Editing a battery dimension changes the preset to **Custom**. The mounting-hole pattern updates with the case diameter.
+Open **3D Models → Vintage Dry Cell**. Choose the closest battery size to set the case diameter, height, and floor locators. The default is the Miady MH1270 with the factory F2 tabs facing up. Measure the battery through the tips of its tabs before printing. Editing a battery dimension changes the preset to **Custom**. The mounting-hole pattern updates with the case diameter.
 
 | Preset | Battery envelope in mm, length × width × height | Reference model |
 | --- | --- | --- |

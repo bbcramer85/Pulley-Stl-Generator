@@ -38,6 +38,6 @@
   <span class="creator-copy">
     <span class="creator-kicker">Created by</span>
     <span class="creator-name">Crankin' Cramer's</span>
-    <span class="creator-meta">19K followers on Facebook</span>
+    <span class="creator-meta">40,000 followers on Facebook</span>
   </span>
 </a>

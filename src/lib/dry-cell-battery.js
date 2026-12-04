@@ -89,14 +89,43 @@ const miadyParts = {
 };
 
 const miadyBatteryPreset = "12v-7ah";
+const amazonAssociateTag = "b56em9-20";
+
+function listingProduct(label, imageId, href) {
+  return { label, href, image: `https://m.media-amazon.com/images/I/${imageId}._AC_UL320_.jpg` };
+}
+
+function batteryProduct(label, imageId, asin) {
+  return listingProduct(label, imageId, `https://www.amazon.com/dp/${asin}?tag=${amazonAssociateTag}`);
+}
+
 const slaBatteryPresets = {
-  "6v-4.5ah": { label: "6 V · 4.5 Ah", size: [71, 49, 107], amazonModel: "Mighty Max ML4-6 6V 4.5Ah F1" },
-  "12v-5ah": { label: "12 V · 5 Ah", size: [91, 71, 107], amazonModel: "Mighty Max ML5-12 12V 5Ah F1" },
-  [miadyBatteryPreset]: { label: "12 V · 7 Ah", size: [151, 65, 96], href: "https://link.amazon/B06zzNVG6" },
-  "12v-9ah": { label: "12 V · 9 Ah", size: [151, 66, 103], amazonModel: "Mighty Max ML9-12 12V 9Ah F2" },
-  "12v-12ah": { label: "12 V · 12 Ah", size: [151, 99, 102], amazonModel: "Mighty Max ML12-12F2 12V 12Ah F2" },
+  "6v-4.5ah": {
+    label: "6 V · 4.5 Ah", size: [71, 49, 107],
+    product: batteryProduct("Mighty Max 6 V 4.5 Ah battery", "61ooU0lZs7L", "B00K8V32VU"),
+  },
+  "12v-5ah": {
+    label: "12 V · 5 Ah", size: [91, 71, 107],
+    product: batteryProduct("Mighty Max 12 V 5 Ah battery", "61Vx874LoBL", "B079ZCJYP3"),
+  },
+  [miadyBatteryPreset]: {
+    label: "12 V · 7 Ah", size: [151, 65, 96],
+    product: listingProduct("Miady 12 V 7 Ah battery (2-pack)", "61EuLSdKDKL", "https://link.amazon/B06zzNVG6"),
+  },
+  "12v-9ah": {
+    label: "12 V · 9 Ah", size: [151, 66, 103],
+    product: batteryProduct("Mighty Max 12 V 9 Ah battery", "61ETlI4-RLL", "B00K8V2Y8W"),
+  },
+  "12v-12ah": {
+    label: "12 V · 12 Ah", size: [151, 99, 102],
+    product: batteryProduct("Mighty Max 12 V 12 Ah battery", "61oRPlw7ElL", "B00K53FG5Q"),
+  },
   custom: { label: "Custom" },
 };
+const slaHardwareProducts = [
+  listingProduct("M6 binding posts", "71Nu+eglBfL", "https://link.amazon/B0fJpHgJB"),
+  listingProduct("12 mm latching push-button switch", "51JJ65E7I4L", "https://link.amazon/B0b3M29eo"),
+];
 const switchPositions = { none: "No switch", top: "Top lid", side: "Side wall" };
 const slaPackFields = ["packWidth", "packDepth", "packLength"];
 
@@ -119,17 +148,8 @@ function applySlaPreset(fieldKey, value, params) {
 }
 
 function slaHardware(params) {
-  const battery = slaBatteryPresets[params.batteryPreset];
-  const links = [
-    { label: "M6 binding posts", href: "https://link.amazon/B0fJpHgJB" },
-    { label: "12 mm latching push-button switch", href: "https://link.amazon/B0b3M29eo" },
-  ];
-  if (battery?.href) links.unshift({ label: "Miady MH1270 battery", href: battery.href });
-  if (battery?.amazonModel) {
-    const query = new URLSearchParams({ k: battery.amazonModel, tag: "b56em9-20" });
-    links.unshift({ label: `Find ${battery.label} batteries on Amazon`, href: `https://www.amazon.com/s?${query}` });
-  }
-  return links;
+  const battery = slaBatteryPresets[params.batteryPreset]?.product;
+  return battery ? [battery, ...slaHardwareProducts] : slaHardwareProducts;
 }
 
 function length(key, label, hint, min, max, step = 0.1) {
@@ -191,7 +211,7 @@ export const dryCellBattery = {
 
 export const miadyDryCellBattery = {
   ...dryCellBattery,
-  label: "SLA Dry Cell",
+  label: "Vintage Dry Cell",
   previewTitle: "Sealed lead-acid enclosure",
   filePrefix: "miady-12v-dry-cell",
   stlName: "miady_12v_dry_cell",
