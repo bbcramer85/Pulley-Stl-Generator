@@ -26,10 +26,9 @@ Open **3D Models → Vintage Dry Cell**. Choose the closest battery size to set 
 | Three floor drains and underside reliefs | 2.0 mm bores, 0.9 mm deep outlets |
 | Four underside mounting points | 100 × 100 mm square on center |
 | Blind mounting pilots | 6.6 mm diameter × 8 mm deep |
-| Wire tube bore / centerline bend radius | 6.5 / 16 mm |
-| Clearance above the modeled battery, below the guides / at the F2 end | 13.2 / 47.8 mm |
+| Clearance from the modeled battery tabs to the lid underside | 47.8 mm |
 
-The pictured posts specify 6 mm studs and 19 mm collars. Install the black post at the engraved minus sign and the red post at the engraved plus sign. Print the body upright and the cap with its exterior face down, in the exported orientations. Export the body, lid and guide individually on a typical print bed. Check usable bed width, brim allowance, and Z height before slicing. Inspect the two strap tunnels for clear ends and keep support material off the snap fingers and out of the wire guides. The printed latch and enclosure have not been load-tested.
+The pictured posts specify 6 mm studs and 19 mm collars. Install the black post at the engraved minus sign and the red post at the engraved plus sign. Print the body upright and the cap with its exterior face down, in the exported orientations. Export the body and lid individually on a typical print bed. Check usable bed width, brim allowance, and Z height before slicing. Inspect the two strap tunnels for clear ends and keep support material off the snap fingers. The printed latch and enclosure have not been load-tested.
 
 Choose **Top lid** or **Side wall** for the pictured 12 mm latching switch. Both use a 12.4 mm hole through the panel and a 16.2 mm diameter seat recessed 0.9 mm for the 14 mm switch head. The seat has a chamfered edge. On the side mount, the retaining nut sits in a pocket inside the shell.
 
@@ -46,14 +45,14 @@ The upper and lower lips have matching profiles. For mounting, select short M5 h
 ## Wiring
 
 ```text
-Battery F2 positive → insulated F2 connector → fuse → positive wire tube → red post
-Battery F2 negative → insulated F2 connector        → negative wire tube → black post
+Battery F2 positive → insulated F2 connector → fuse → red post
+Battery F2 negative → insulated F2 connector        → black post
 ```
 
-Match insulated female spade connectors to the actual battery tabs (F1 is 4.8 mm and F2 is 6.3 mm). Use flexible stranded wire sized for the load, insulated screw binding posts, and a fuse close to the battery positive tab. Size the fuse for the coil's measured current and the ratings of the posts, leads and connectors. Thread both wires through the curved guides before crimping the post-end ring terminals. The guide attaches to the lid's central 4 mm pilot with a short M3 heat-set insert and one screw. Leave enough slack to lift the cap and keep wires clear of the latches. Verify polarity and coil voltage before connecting the engine.
+Match insulated female spade connectors to the actual battery tabs (F1 is 4.8 mm and F2 is 6.3 mm). Use flexible stranded wire sized for the load, insulated screw binding posts, and a fuse close to the battery positive tab. Size the fuse for the coil's measured current and the ratings of the posts, leads and connectors. Run the leads inside the case to the binding posts. Leave enough slack to lift the cap and keep wires clear of the latches and battery clips. Verify polarity and coil voltage before connecting the engine.
 
 The switch option specifies a mechanical fit. Check the switch's DC inductive-load rating before wiring it directly to an ignition coil. If that rating is unavailable or insufficient, use the switch to control a suitable DC relay and size the relay contacts for the ignition load.
 
-Keep the fuse holder and the insulated F2 connectors near the battery’s terminal end, outside the space directly under the two wire guides. Dry-fit the insulated terminals, fuse and service loop before snapping on the lid.
+Keep the fuse holder and the insulated F2 connectors near the battery’s terminal end. Dry-fit the insulated terminals, fuse and service loop before snapping on the lid.
 
 The two top posts provide battery output. Check that the small rear vents and floor drains are open after printing. The shallow underside channels let the drains reach the edge on a flat surface. Disconnect the engine, lift out the battery, and charge it upright in a ventilated area with an SLA charger matched to its voltage. Keep sparks and flames away.

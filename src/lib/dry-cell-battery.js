@@ -10,7 +10,6 @@ const BASE_RECESS = 8;
 const DECK = 3.8;
 const TOP_STOP = 1.35;
 const GUIDE_START = 19;
-const MIADY_GUIDE_START = 16;
 const MIADY_LID_RECESS = 3;
 const MIADY_RABBET = 1.6;
 const MIADY_VENT_SLOPE = 5;
@@ -86,7 +85,6 @@ const miadyPreviewParts = {
   assembly: "Assembly / print layout",
   body: "Body with integral floor",
   lid: "Snap terminal lid",
-  guide: "Curved wire guide",
 };
 
 const miadyParts = {
@@ -232,7 +230,7 @@ export const miadyDryCellBattery = {
     ...slaPresetDimensions(miadyBatteryPreset),
     ...Object.fromEntries(Object.entries({
       caseWall: 4.5, floor: 8, packFit: 1,
-      snapClearance: 0.4, postSpacing: 40, postHole: 6.6, postCollar: 19, wireBore: 6.5,
+      snapClearance: 0.4, postSpacing: 40, postHole: 6.6, postCollar: 19,
     }).map(([key, value]) => [key, value / MM_PER_INCH])),
   },
   controlGroups: [
@@ -263,7 +261,7 @@ export const miadyDryCellBattery = {
       title: "Case",
       fields: [
         length("caseDiameter", "Wrap diameter", "Diameter between the raised rims", 100, 270, 1),
-        length("caseHeight", "Overall height", "Allow clearance for the wire guides and connectors", 100, 320, 1),
+        length("caseHeight", "Overall height", "Allow clearance for the connectors and wiring", 100, 320, 1),
         length("caseWall", "Wall thickness", "Radial thickness above the reinforced foot", 3.5, 6, 0.1),
         length("floor", "Integral floor thickness", "Solid floor below the strap channels", 7, 12, 0.5),
         length("snapClearance", "Snap fit clearance", "Radial clearance between the lid and shell", 0.3, 0.7),
@@ -285,7 +283,6 @@ export const miadyDryCellBattery = {
         length("postSpacing", "Post spacing", "Center to center", 27, 68, 0.5),
         length("postHole", "Stud clearance hole", "The pictured 6 mm threaded stud uses a 6.6 mm hole", 4.2, 10.5),
         length("postCollar", "Insulating collar diameter", "Each locating seat adds 0.8 mm of diameter clearance", 15, 24),
-        length("wireBore", "Output tube bore", "One tube per output lead", 5, 9),
       ],
     },
   ],
@@ -298,10 +295,9 @@ export const miadyDryCellBattery = {
 };
 
 function outputRoutes(d) {
-  const angle = d.miady ? 17 : 25;
   return [
-    { x: -d.postSpacing / 2, y: TERMINAL_Y, dx: 0, dy: -1, bore: d.wireBore, radius: 16, angle },
-    { x: d.postSpacing / 2, y: TERMINAL_Y, dx: 0, dy: -1, bore: d.wireBore, radius: 16, angle },
+    { x: -d.postSpacing / 2, y: TERMINAL_Y, dx: 0, dy: -1, bore: d.wireBore, radius: 16, angle: 25 },
+    { x: d.postSpacing / 2, y: TERMINAL_Y, dx: 0, dy: -1, bore: d.wireBore, radius: 16, angle: 25 },
   ];
 }
 
@@ -376,13 +372,12 @@ function validateMiadyDimensions(raw) {
   d.switchPosition = Object.hasOwn(switchPositions, raw.switchPosition) ? raw.switchPosition : "none";
   d.lidRecess = MIADY_LID_RECESS;
   d.lidRadius = d.inside + MIADY_RABBET - d.snapClearance;
-  d.guideStart = MIADY_GUIDE_START;
   d.seatX = d.packWidth / 2 + d.packFit;
   d.seatY = d.packDepth / 2 + d.packFit;
   d.strapRailHeight = 10.4;
   d.batteryZ = d.floor + d.strapRailHeight + 1;
   d.packFace = d.batteryZ + d.packLength;
-  d.packClearHeight = heightBelowGuides(d);
+  d.packClearHeight = d.caseHeight - d.lidRecess - DECK - d.packFace;
   const strapX = d.packWidth * MIADY_STRAP_OFFSET;
   const clipWidth = Math.min(34, 2 * (strapX - MIADY_STRAP_SLOT_HALF_WIDTH - 1.3));
   const catchZ = d.packFace - d.terminalRise + MIADY_CLIP_TOP_CLEARANCE;
@@ -409,8 +404,12 @@ function validateMiadyDimensions(raw) {
     if (Math.hypot(clipWidth / 2, d.seatY + bladeThickness + 1.2 + releaseTravel + fingerRoom) > d.inside - 0.4) {
       warnings.push("Increase the wrap diameter to leave room to release the battery clips.");
     }
-    if (d.packClearHeight < 13) {
-      warnings.push("Increase case height to leave room for insulated battery connectors and fused wiring.");
+    const topSwitch = d.switchPosition === "top";
+    const wiringClearance = topSwitch ? 36 : 25;
+    if (d.packClearHeight < wiringClearance) {
+      warnings.push(topSwitch
+        ? "Increase case height to leave room for the top switch and wiring above the battery."
+        : "Increase case height to leave room for insulated battery connectors and fused wiring.");
     }
     if (d.switchPosition === "side" && d.packFace + 13 > d.caseHeight - SWITCH_SIDE_OFFSET) {
       warnings.push("Increase case height to clear the side switch and its leads above the battery.");
@@ -426,10 +425,11 @@ function heightBelowGuides(d) {
 
 function validateTerminalFit(d, warnings) {
   if (["assembly", "guide", "lid"].includes(d.part)) {
-    const guideClearance = Math.hypot(d.postSpacing / 2, Math.abs(TERMINAL_Y) + 3) + d.wireBore / 2 + 2.4;
+    const guideOverlaps = !d.miady &&
+      Math.hypot(d.postSpacing / 2, Math.abs(TERMINAL_Y) + 3) + d.wireBore / 2 + 2.4 > d.inside - TOP_STOP;
     const hardwareRadius = d.miady ? d.postCollar / 2 + 0.4 : 8;
     const postClearance = Math.hypot(d.postSpacing / 2, TERMINAL_Y) + Math.max(d.postHole / 2 + 3, hardwareRadius);
-    if (guideClearance > d.inside - TOP_STOP || postClearance > d.lidRadius - 3) {
+    if (guideOverlaps || postClearance > d.lidRadius - 3) {
       warnings.push("Increase the wrap diameter or bring the terminals closer together to clear the snap arms.");
     }
   }
@@ -764,16 +764,17 @@ export async function generateDryCellBatteryMesh(d, module) {
   }
 
   function lid() {
-    const deck = d.miady ? miadySnapDeck() : snapDeck();
-    const standoff = cylinder(0, GUIDE_Y, DECK - EPSILON, d.guideStart - DECK + EPSILON, 4.8);
-    const posts = d.miady
-      ? [...miadyTerminalCuts(-1), ...miadyTerminalCuts(1)]
-      : [-1, 1].flatMap((side) => hardwareCuts(side * d.postSpacing / 2, TERMINAL_Y, d.postHole / 2));
-    const guidePilot = cylinder(0, GUIDE_Y, d.guideStart - 6.2, 6.4, 2);
-    if (d.switchPosition === "top") {
-      posts.push(...switchOpening(DECK).map((cut) => translate(cut, 0, SWITCH_TOP_Y, 0)));
+    if (d.miady) {
+      const cuts = [...miadyTerminalCuts(-1), ...miadyTerminalCuts(1)];
+      if (d.switchPosition === "top") {
+        cuts.push(...switchOpening(DECK).map((cut) => translate(cut, 0, SWITCH_TOP_Y, 0)));
+      }
+      return subtract(miadySnapDeck(), cuts);
     }
-    return subtract(union([deck, standoff]), [...posts, guidePilot]);
+    const standoff = cylinder(0, GUIDE_Y, DECK - EPSILON, d.guideStart - DECK + EPSILON, 4.8);
+    const posts = [-1, 1].flatMap((side) => hardwareCuts(side * d.postSpacing / 2, TERMINAL_Y, d.postHole / 2));
+    const guidePilot = cylinder(0, GUIDE_Y, d.guideStart - 6.2, 6.4, 2);
+    return subtract(union([snapDeck(), standoff]), [...posts, guidePilot]);
   }
 
   function switchCoupon() {
@@ -927,20 +928,16 @@ export async function generateDryCellBatteryMesh(d, module) {
     if (d.miady && d.part === "assembly") {
       const can = miadyBody();
       const cap = lid();
-      const sleeves = guide();
       const lidZ = d.caseHeight - d.lidRecess;
       const capInBody = translate(keep(cap.rotate([0, 180, 0])), 0, 0, lidZ);
-      const guideInBody = translate(keep(sleeves.rotate([0, 180, 0])), 0, 0, lidZ - d.guideStart);
       const layoutLid = translate(cap, d.caseDiameter + 7, 0, 0);
-      const layoutGuide = translate(sleeves, d.caseDiameter / 2, d.radius + 32, 0);
       const previewParts = {
         body: solidTriangles(can),
         lid: solidTriangles(capInBody),
-        guide: solidTriangles(guideInBody),
       };
       return {
         triangles: Object.values(previewParts).flat(),
-        exportTriangles: [...previewParts.body, ...[layoutLid, layoutGuide].flatMap(solidTriangles)],
+        exportTriangles: [...previewParts.body, ...solidTriangles(layoutLid)],
         fileSuffix: d.switchPosition === "none" ? "print-layout" : `${d.switchPosition}-switch-print-layout`,
         derived: d,
         previewParts,
@@ -981,7 +978,7 @@ export async function generateDryCellBatteryMesh(d, module) {
       };
     }
     const builders = d.miady
-      ? { body: miadyBody, lid, guide, latchCoupon: miadyLatchCoupon, terminalCoupon: miadyTerminalCoupon, switchCoupon }
+      ? { body: miadyBody, lid, latchCoupon: miadyLatchCoupon, terminalCoupon: miadyTerminalCoupon, switchCoupon }
       : { body, lid, base, cradle, guide, coupon, latchCoupon };
     const solid = builders[d.part]();
     const hasSwitchHole = (d.part === "body" && d.switchPosition === "side") || (d.part === "lid" && d.switchPosition === "top");
