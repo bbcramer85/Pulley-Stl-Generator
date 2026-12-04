@@ -31,7 +31,8 @@ export class MeshPreviewRenderer {
     this.geometry = null;
     this.edgeGeometry = null;
     this.guideGeometry = null;
-    this.bounds = null;
+    this.halfSize = null;
+    this.viewportSize = new THREE.Vector2();
     this.modelCenter = new THREE.Vector3();
 
     this.material = new THREE.MeshStandardMaterial({
@@ -84,7 +85,6 @@ export class MeshPreviewRenderer {
     this.geometry = meshGeometry.geometry;
     this.modelCenter = meshGeometry.center;
     this.geometry.computeBoundingBox();
-    this.geometry.computeBoundingSphere();
 
     const combinedBox = this.geometry.boundingBox.clone();
     this.guideGeometry = guideGeometryFromMesh(mesh, this.modelCenter);
@@ -93,11 +93,7 @@ export class MeshPreviewRenderer {
       combinedBox.union(this.guideGeometry.boundingBox);
     }
 
-    this.bounds = boundsFromBox(combinedBox);
-    if (mesh.derived?.miady && ["assembly", "body"].includes(mesh.derived.part)) {
-      // A tilted cylinder can extend above the fit based on its upright diameter.
-      this.bounds.radius = this.geometry.boundingSphere.radius;
-    }
+    this.halfSize = combinedBox.max.clone().max(combinedBox.min.clone().negate());
 
     this.meshObject = new THREE.Mesh(this.geometry, this.material);
     this.group.add(this.meshObject);
@@ -162,7 +158,7 @@ export class MeshPreviewRenderer {
   }
 
   render(view) {
-    if (!this.meshObject || !this.bounds) {
+    if (!this.meshObject || !this.halfSize) {
       this.renderer.clear();
       return;
     }
@@ -181,23 +177,31 @@ export class MeshPreviewRenderer {
     if (this.renderer.getPixelRatio() !== targetPixelRatio) {
       this.renderer.setPixelRatio(targetPixelRatio);
     }
-    const size = this.renderer.getSize(new THREE.Vector2());
+    const size = this.renderer.getSize(this.viewportSize);
     if (size.x !== width || size.y !== height) {
       this.renderer.setSize(width, height, false);
     }
   }
 
   updateCamera(zoom = 1) {
-    const size = this.renderer.getSize(new THREE.Vector2());
+    const size = this.renderer.getSize(this.viewportSize);
     const aspect = size.x / Math.max(1, size.y);
-    const radius = Math.max(1, this.bounds.radius * MODEL_PADDING);
-    const vertical = radius / Math.max(0.2, zoom);
+    const { x, y, z } = this.halfSize;
+    this.group.updateMatrix();
+    const orientation = this.group.matrix.elements;
+    // Fit the rotated bounds on both axes so a narrow viewport cannot clip the model.
+    const width = Math.abs(orientation[0]) * x + Math.abs(orientation[4]) * y + Math.abs(orientation[8]) * z;
+    const height = Math.abs(orientation[1]) * x + Math.abs(orientation[5]) * y + Math.abs(orientation[9]) * z;
+    const vertical = Math.max(0.05, width / aspect, height) * MODEL_PADDING / Math.max(0.2, zoom);
     const horizontal = vertical * aspect;
+    const radius = Math.max(0.05, this.halfSize.length());
 
     this.camera.left = -horizontal;
     this.camera.right = horizontal;
     this.camera.top = vertical;
     this.camera.bottom = -vertical;
+    this.camera.near = radius;
+    this.camera.far = radius * 5.4;
     this.camera.position.set(0, 0, radius * 3.2);
     this.camera.lookAt(0, 0, 0);
     this.camera.updateProjectionMatrix();
@@ -217,7 +221,7 @@ export class MeshPreviewRenderer {
     this.geometry = null;
     this.edgeGeometry = null;
     this.guideGeometry = null;
-    this.bounds = null;
+    this.halfSize = null;
     this.modelCenter = new THREE.Vector3();
   }
 
@@ -289,12 +293,4 @@ function guideGeometryFromMesh(mesh, center) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(points), 3));
   return geometry;
-}
-
-function boundsFromBox(box) {
-  const size = new THREE.Vector3();
-  box.getSize(size);
-  return {
-    radius: Math.max(size.x, size.y, size.z) / 2,
-  };
 }

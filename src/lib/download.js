@@ -4,18 +4,29 @@ export function isBlockingWarning(message) {
   return !message.startsWith("Recommended change:");
 }
 
-export function triggerDownload(blob, fileName) {
-  const url = URL.createObjectURL(blob);
+export function createDownload(blob, fileName) {
+  return { url: URL.createObjectURL(blob), fileName };
+}
+
+export function releaseDownload(download) {
+  if (download) {
+    // Allow time for any browser download already using this link to finish.
+    window.setTimeout(() => URL.revokeObjectURL(download.url), 60_000);
+  }
+}
+
+export function startDesktopDownload({ url, fileName }) {
+  // Give mobile browsers a direct tap on the prepared file, after generation finishes.
+  if (window.matchMedia("(max-width: 900px), (pointer: coarse)").matches || navigator.userActivation?.isActive === false) return;
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 300);
 }
 
-export async function downloadModel({ engine, project, params, mesh, unit }) {
+export async function prepareModelDownload({ engine, project, params, mesh, unit }) {
   const unitOption = engine.unitOptions[unit] || engine.unitOptions.in;
   const displayFactor = unitOption.factorFromInch || 1;
   const fileDimensionValue = params[project.fileDimensionKey];
@@ -31,8 +42,7 @@ export async function downloadModel({ engine, project, params, mesh, unit }) {
     const blob = new Blob([engine.dxfToString(exportMesh, project.stlName, unit)], {
       type: "application/dxf;charset=utf-8",
     });
-    triggerDownload(blob, fileName);
-    return;
+    return { blob, fileName };
   }
 
   const suffix = mesh.fileSuffix ? `-${mesh.fileSuffix}` : "";
@@ -41,11 +51,31 @@ export async function downloadModel({ engine, project, params, mesh, unit }) {
   const exportResult = project.onePieceStl ? await createOnePieceStlMesh(mesh, { scale: stlScale }) : null;
   const exportMesh = exportResult?.mesh || (mesh.exportTriangles ? { triangles: mesh.exportTriangles } : mesh);
   const exportScale = exportResult ? 1 : stlScale;
-  const blob = new Blob([engine.meshToAsciiStl(exportMesh, project.stlName, exportScale)], {
-    type: "model/stl;charset=utf-8",
-  });
-  triggerDownload(blob, fileName);
-  return exportResult;
+  const contents = project.binaryStl
+    ? meshToBinaryStl(exportMesh.triangles, project.stlName, exportScale)
+    : engine.meshToAsciiStl(exportMesh, project.stlName, exportScale);
+  const blob = new Blob([contents], { type: "model/stl" });
+  return { blob, fileName, exportResult };
+}
+
+function meshToBinaryStl(triangles, name, scale) {
+  const headerSize = 80;
+  const firstFacet = headerSize + 4;
+  const facetSize = 50;
+  const buffer = new ArrayBuffer(firstFacet + triangles.length * facetSize);
+  const data = new DataView(buffer);
+  new TextEncoder().encodeInto(name, new Uint8Array(buffer, 0, headerSize));
+  data.setUint32(headerSize, triangles.length, true);
+  for (const [index, { a, b, c, normal }] of triangles.entries()) {
+    let offset = firstFacet + index * facetSize;
+    for (const [vector, factor] of [[normal, 1], [a, scale], [b, scale], [c, scale]]) {
+      for (const value of vector) {
+        data.setFloat32(offset, value * factor, true);
+        offset += 4;
+      }
+    }
+  }
+  return buffer;
 }
 
 function scaleDxfMesh(mesh, factor) {

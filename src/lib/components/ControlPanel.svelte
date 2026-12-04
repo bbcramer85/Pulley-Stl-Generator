@@ -16,6 +16,7 @@
   export let statusText = "Ready to export.";
   export let statusVariant = "";
   export let canDownload = false;
+  export let modelDownload = null;
   export let onUnitChange = () => {};
   export let onFieldChange = () => {};
   export let onDxfDimensionsChange = () => {};
@@ -167,13 +168,19 @@
   {/if}
 
   <div class="actions">
-    <button class="primary-action" type="button" disabled={!canDownload} on:click={onDownload}>
-      {project.downloadLabel || "Download STL"}
-    </button>
+    {#if modelDownload}
+      <a class="primary-action save-file" href={modelDownload.url} download={modelDownload.fileName}>
+        Save {isDxf ? "DXF" : "STL"}
+      </a>
+    {:else}
+      <button class="primary-action" type="button" disabled={!canDownload} on:click={onDownload}>
+        {project.downloadLabel || "Download STL"}
+      </button>
+    {/if}
     <button class="secondary-action" type="button" on:click={onReset}>Reset</button>
   </div>
 
-  <p class={`status ${statusVariant}`.trim()}>{statusText}</p>
+  <p class={`status ${statusVariant}`.trim()} role="status">{statusText}</p>
   {#if project.buildGuideUrl}
     <p class="status"><a href={project.buildGuideUrl} target="_blank" rel="noopener"><u>Print and wiring guide</u></a></p>
   {/if}

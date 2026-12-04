@@ -1,5 +1,6 @@
 <script>
-  import { triggerDownload } from "../download.js";
+  import { onDestroy } from "svelte";
+  import { createDownload, releaseDownload, startDesktopDownload } from "../download.js";
   import { labelDesigns, labelPrintLayout } from "../wrap-label-layout.js";
 
   export let spec = null;
@@ -12,31 +13,45 @@
   let message = "";
   let failed = false;
   let showLabel = false;
+  let labelDownload = null;
+  let destroyed = false;
 
   $: selected = labelDesigns[design];
   $: layout = spec ? labelPrintLayout(spec, paper, design, Boolean(scan)) : null;
+  $: downloadSettings = { spec, design, paper, scan };
+  $: if (downloadSettings) clearLabelDownload();
   $: onPreviewChange(showLabel ? { design, scan } : null);
+
+  function clearLabelDownload() {
+    releaseDownload(labelDownload);
+    labelDownload = null;
+    message = "";
+    failed = false;
+  }
 
   function changeDesign(event) {
     design = event.currentTarget.value;
     scan = undefined;
     showLabel = true;
-    message = "";
   }
 
   async function downloadLabel() {
     if (!spec || busy) return;
-    const request = { spec, design, paper, scan };
+    const request = downloadSettings;
     busy = true;
     failed = false;
     message = "";
     try {
       const { makeWrapLabelPdf } = await import("../wrap-label-pdf.js");
       const bytes = await makeWrapLabelPdf(request);
+      if (destroyed || request !== downloadSettings) return;
       const size = `${request.spec.width.toFixed(1)}x${request.spec.height.toFixed(1)}mm`;
-      triggerDownload(new Blob([bytes], { type: "application/pdf" }), `vintage-dry-cell-${request.design}-${size}-${request.paper}.pdf`);
-      message = "Label PDF downloaded.";
+      const fileName = `vintage-dry-cell-${request.design}-${size}-${request.paper}.pdf`;
+      labelDownload = createDownload(new Blob([bytes], { type: "application/pdf" }), fileName);
+      startDesktopDownload(labelDownload);
+      message = "PDF ready to save.";
     } catch (error) {
+      if (destroyed || request !== downloadSettings) return;
       console.error(error);
       failed = true;
       message = request.scan ? "Unable to read that scan. Choose the JPG or PNG file from the archive." : "Unable to create the label PDF. Try again.";
@@ -44,6 +59,11 @@
       busy = false;
     }
   }
+
+  onDestroy(() => {
+    destroyed = true;
+    releaseDownload(labelDownload);
+  });
 </script>
 
 <section class="wrap-label" aria-labelledby="wrapLabelHeading">
@@ -65,7 +85,7 @@
   <label class="field field-select" for="wrapLabelPaper">
     <span class="field-label"><span>Print format</span></span>
     <span class="select-wrap">
-      <select id="wrapLabelPaper" bind:value={paper} on:change={() => (message = "")}>
+      <select id="wrapLabelPaper" bind:value={paper}>
         <option value="letter">US Letter sheets</option>
         <option value="single">One-piece print shop PDF</option>
       </select>
@@ -79,7 +99,6 @@
         <input id="wrapLabelScan" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" on:change={(event) => {
           scan = event.currentTarget.files?.[0];
           if (scan) showLabel = true;
-          message = "";
         }} />
       </div>
     {/key}
@@ -95,9 +114,14 @@
       Print at 100% / Actual Size.
     </p>
   {/if}
-  <button class="primary-action label-download" type="button" disabled={!spec || busy} on:click={downloadLabel}>
-    {busy ? "Preparing label…" : "Download label PDF"}
-  </button>
+  {#if labelDownload}
+    <a class="primary-action save-file" href={labelDownload.url} download={labelDownload.fileName}>Save PDF</a>
+    <a class="status" href={labelDownload.url} target="_blank" rel="noopener"><u>Open PDF in a new tab</u></a>
+  {:else}
+    <button class="primary-action label-download" type="button" disabled={!spec || busy} on:click={downloadLabel}>
+      {busy ? "Preparing label…" : "Download label PDF"}
+    </button>
+  {/if}
   {#if message}
     <p class:warning={failed} class="status" role="status">{message}</p>
   {/if}

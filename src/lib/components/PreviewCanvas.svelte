@@ -23,7 +23,6 @@
   let lastParentView = view;
   let webglRenderer = null;
   let webglCanvas = null;
-  let resizeObserver = null;
   let wrapTexture = null;
   let wrapRequest = 0;
 
@@ -43,6 +42,13 @@
       renderQueued = false;
       drawPreview();
     });
+  }
+
+  function observePreviewSize(element) {
+    if (!window.ResizeObserver) return;
+    const observer = new ResizeObserver(requestRender);
+    observer.observe(element);
+    return { destroy: () => observer.disconnect() };
   }
 
   async function updateWrap(spec, selection) {
@@ -167,10 +173,6 @@
 
   onMount(() => {
     window.addEventListener("resize", requestRender);
-    if (window.ResizeObserver && canvas) {
-      resizeObserver = new ResizeObserver(requestRender);
-      resizeObserver.observe(canvas);
-    }
     requestRender();
   });
 
@@ -179,7 +181,6 @@
   onDestroy(() => {
     wrapRequest++;
     window.removeEventListener("resize", requestRender);
-    resizeObserver?.disconnect();
     disposeWebglRenderer();
   });
 </script>
@@ -188,6 +189,7 @@
   <canvas
     id="previewCanvas"
     bind:this={canvas}
+    use:observePreviewSize
     aria-label={wrapTexture ? "Model preview with paper wrap label" : "Model preview"}
     on:pointerdown={handlePointerDown}
     on:pointermove={handlePointerMove}
@@ -195,6 +197,7 @@
     on:pointercancel={handlePointerCancel}
     on:click={handleClick}
     on:wheel={handleWheel}
+    on:webglcontextrestored={requestRender}
     class:mesh-preview={previewMode === "mesh"}
   ></canvas>
 {/key}

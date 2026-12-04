@@ -5,7 +5,7 @@
   import PreviewCanvas from "./lib/components/PreviewCanvas.svelte";
   import ProjectTabs from "./lib/components/ProjectTabs.svelte";
   import SpeedCalculatorPage from "./lib/components/SpeedCalculatorPage.svelte";
-  import { downloadModel, isBlockingWarning } from "./lib/download.js";
+  import { createDownload, isBlockingWarning, prepareModelDownload, releaseDownload, startDesktopDownload } from "./lib/download.js";
   import { legacy } from "./lib/legacy.js";
   import { cloneDefaults, createProjectConfigs, projectKeysByCategory, projectOrder } from "./lib/projects.js";
   import { applyLinkedPreset, normalizeParams } from "./lib/state/control-utils.js";
@@ -48,6 +48,7 @@
   let statusOverride = "";
   let statusOverrideVariant = "";
   let isExporting = false;
+  let modelDownload = null;
   let rebuildVersion = 0;
   let wrapSelection = null;
   let view = {
@@ -89,6 +90,8 @@
     const project = projectConfigs[key];
     if (!project) return;
     const version = ++rebuildVersion;
+    releaseDownload(modelDownload);
+    modelDownload = null;
     if (options.clearStatus !== false) {
       statusOverride = "";
       statusOverrideVariant = "";
@@ -111,16 +114,22 @@
         statusOverride = "Building the enclosure…";
         generated.then((result) => {
           if (version !== rebuildVersion) return;
-          mesh = result;
-          derived = result.derived;
+          showReadyMesh(result);
           statusOverride = "";
         }).catch(handleGenerationError);
       } else {
-        mesh = generated;
-        derived = generated.derived;
+        showReadyMesh(generated);
       }
     } catch (error) {
       handleGenerationError(error);
+    }
+
+    function showReadyMesh(result) {
+      mesh = result;
+      derived = result.derived;
+      if (project.exportType !== "dxf" && view.zoom !== 1 && window.matchMedia("(max-width: 900px)").matches) {
+        view = { ...view, zoom: 1 };
+      }
     }
 
     function handleGenerationError(error) {
@@ -221,24 +230,27 @@
 
   async function handleDownload() {
     if (!canDownload) return;
+    const version = rebuildVersion;
     isExporting = true;
     statusOverrideVariant = "";
-    if (activeProject.onePieceStl) {
-      statusOverride = "Preparing one-piece STL...";
-    }
+    statusOverride = "Preparing your file…";
 
     try {
-      const exportResult = await downloadModel({
+      const { blob, fileName, exportResult } = await prepareModelDownload({
         engine,
         project: activeProject,
         params: activeParams,
         mesh,
         unit,
       });
+      if (version !== rebuildVersion) return;
+      modelDownload = createDownload(blob, fileName);
+      startDesktopDownload(modelDownload);
       statusOverride = exportResult
-        ? `One-piece STL ready. Joined ${exportResult.sourceComponentCount} shells into ${exportResult.unionedComponentCount} closed mesh.`
-        : "Download started.";
+        ? `One-piece STL ready to save. Joined ${exportResult.sourceComponentCount} shells into ${exportResult.unionedComponentCount} closed mesh.`
+        : "File ready to save.";
     } catch (error) {
+      if (version !== rebuildVersion) return;
       console.error(error);
       statusOverride = error?.message || "Unable to prepare this download.";
       statusOverrideVariant = "warning";
@@ -373,6 +385,7 @@
 
     return () => {
       window.removeEventListener("hashchange", syncWorkspaceFromHash);
+      releaseDownload(modelDownload);
     };
   });
 </script>
@@ -434,6 +447,7 @@
         {statusText}
         {statusVariant}
         {canDownload}
+        {modelDownload}
         onUnitChange={handleUnitChange}
         onFieldChange={handleFieldChange}
         onDxfDimensionsChange={(showDxfDimensions) => {

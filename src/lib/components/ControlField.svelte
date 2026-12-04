@@ -88,12 +88,16 @@
         name={field.key}
         type="number"
         inputmode="decimal"
+        enterkeyhint="done"
         min={bounds.min}
         max={bounds.max}
         step={bounds.step}
         value={displayValue}
         disabled={!active}
         on:input={handleInput}
+        on:keydown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
       />
       {#if unitLabel}
         <span class="unit">{unitLabel}</span>
