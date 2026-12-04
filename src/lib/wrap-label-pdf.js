@@ -84,7 +84,7 @@ function drawBackground(page, spec, background, bands) {
 }
 
 function drawWrap(page, spec, design, layout, tile, art, scan, fonts) {
-  const { width, height, seamOverlap, switchCutout } = spec;
+  const { width, height, seamOverlap } = spec;
   let tone = secondary;
   if (art) tone = drawOriginal(page, spec, layout.artwork, tile, art, fonts);
   if (scan) tone = drawArchive(page, spec, design, tile, scan, layout.scanArea);
@@ -95,17 +95,10 @@ function drawWrap(page, spec, design, layout, tile, art, scan, fonts) {
     if (replica) text(page, replica, x, 11.4, fonts.bold, 2.85, tone, "right");
   }
   line(page, width - seamOverlap, 0, width - seamOverlap, height, { tone, dashed: true });
-  if (switchCutout && tileContains(tile, layout.regions.find(({ type }) => type === "switch"))) {
-    const radius = pt(switchCutout.diameter / 2);
-    page.drawCircle({
-      x: pt(switchCutout.x), y: pt(height - switchCutout.top), size: radius,
-      borderColor: tone, borderWidth: pt(0.38), borderDashArray: [pt(1.8), pt(0.85)],
-    });
-  }
 }
 
-function drawSheet(page, layout, tile, index, design, spec, paper, art, scan, fonts) {
-  const { pageWidth, pageHeight, columns, rows, tiles } = layout;
+function drawSheet(page, layout, tile, design, spec, paper, art, scan, fonts) {
+  const { pageWidth, pageHeight, rows, tiles } = layout;
   const { left, bottom, width, height } = tile;
   const lastX = left + width;
   const top = bottom + height;
@@ -113,7 +106,7 @@ function drawSheet(page, layout, tile, index, design, spec, paper, art, scan, fo
   const sheet = paper === "letter" ? "US LETTER / LANDSCAPE" : "ONE-PIECE WRAP";
 
   text(page, title, 18, pageHeight - 15, fonts.bold, 5.9);
-  text(page, `${sheet}  /  ${index + 1} OF ${tiles.length}`, pageWidth - 18, pageHeight - 14, fonts.bold, 3.25, secondary, "right");
+  text(page, `${sheet}  /  ${tile.sheet} OF ${tiles.length}`, pageWidth - 18, pageHeight - 14, fonts.bold, 3.25, secondary, "right");
   text(page, "Print at 100% / Actual Size. Check the 1-inch square before cutting.", 18, pageHeight - 22, fonts.regular, 3.35, secondary);
 
   clipped(page, left, bottom, width, height, () => {
@@ -128,11 +121,13 @@ function drawSheet(page, layout, tile, index, design, spec, paper, art, scan, fo
       line(page, x, y, x, y + dy);
     }
   }
-  if (tile.column + 1 < columns) {
+  const rowTiles = tiles.filter(({ row }) => row === tile.row).sort((a, b) => a.column - b.column);
+  const nextTile = rowTiles[tile.column + 1];
+  if (nextTile) {
     const join = lastX - tileOverlap;
     line(page, join, top, join, top + 2.5);
     line(page, join, bottom, join, bottom - 2.5);
-    text(page, `ALIGN SHEET ${index + 2}`, join - 1.5, top + 1, fonts.bold, 2.55, secondary, "right");
+    text(page, `ALIGN SHEET ${nextTile.sheet}`, join - 1.5, top + 1, fonts.bold, 2.55, secondary, "right");
   }
   if (tile.row + 1 < rows) {
     const join = bottom + tileOverlap;
@@ -140,12 +135,15 @@ function drawSheet(page, layout, tile, index, design, spec, paper, art, scan, fo
     line(page, lastX, join, lastX + 4, join);
   }
 
-  const joins = rows > 1 ? "Join left to right, then top to bottom." : "Join the sheets left to right.";
+  const sheetOrder = rowTiles.map(({ sheet }) => sheet).join(", ");
+  const joins = rows > 1
+    ? `Row ${tile.row + 1} of ${rows}, left to right: ${sheetOrder}. Then join rows top to bottom.`
+    : `Sheet order, left to right: ${sheetOrder}. Tape the joins on the back.`;
   const trim = tiles.length > 1 ? `Trim to the rectangle. Overlap each paper join by ${tileOverlap} mm.` : "Trim to the rectangle.";
   text(page, trim, 18, 28.5, fonts.bold, 3.25);
-  if (tiles.length > 1) text(page, `${joins} Tape the joins on the back.`, 18, 23.0, fonts.regular, 3.17, secondary);
+  if (tiles.length > 1) text(page, joins, 18, 23.0, fonts.regular, 3.17, secondary);
   text(page, `Wrap: ${spec.width.toFixed(1)} x ${spec.height.toFixed(1)} mm. Close at the ${spec.seamOverlap} mm dashed seam.`, 18, 17.5, fonts.regular, 3.17, secondary);
-  if (spec.switchCutout) text(page, `Side switch: Cut the ${spec.switchCutout.diameter} mm dashed circle and place the seam opposite it.`, 18, 12, fonts.regular, 3.17, secondary);
+  if (spec.switchCutout) text(page, "Fit the wrap with the seam opposite the side switch. Mark the opening from the case before cutting.", 18, 12, fonts.regular, 3.17, secondary);
   if (scan) text(page, "Archive scan: Dennis Hallworth / TCI Library. Personal printing.", 18, 7.5, fonts.regular, 3.0, secondary);
   else if (labelDesigns[design].archive) text(page, "Redrawn reproduction for the modern case.", 18, 7.5, fonts.regular, 3.0, secondary);
   outline(page, pageWidth - 43.4, 7.5, 25.4, 25.4);
@@ -176,9 +174,9 @@ export async function makeWrapLabelPdf({ spec, design, paper, scan }) {
     const first = selected.artworkPage;
     artworkPages = await pdf.embedPdf(await response.arrayBuffer(), [first, first + 1, first + 2]);
   }
-  layout.tiles.forEach((tile, index) => {
+  for (const tile of layout.tiles) {
     const page = pdf.addPage([pt(layout.pageWidth), pt(layout.pageHeight)]);
-    drawSheet(page, layout, tile, index, design, spec, paper, artworkPages, archiveImage, { regular, bold });
-  });
+    drawSheet(page, layout, tile, design, spec, paper, artworkPages, archiveImage, { regular, bold });
+  }
   return pdf.save();
 }
