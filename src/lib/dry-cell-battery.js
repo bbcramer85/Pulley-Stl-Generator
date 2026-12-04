@@ -82,11 +82,15 @@ const parts = {
   latchCoupon: "Snap fit coupon",
 };
 
-const miadyParts = {
+const miadyPreviewParts = {
   assembly: "Assembly / print layout",
   body: "Body with integral floor",
   lid: "Snap terminal lid",
   guide: "Curved wire guide",
+};
+
+const miadyParts = {
+  ...miadyPreviewParts,
   latchCoupon: "Snap fit coupon",
   terminalCoupon: "Terminal fit coupon",
   switchCoupon: "Switch fit coupon",
@@ -251,7 +255,7 @@ export const miadyDryCellBattery = {
     {
       title: "Print",
       fields: [{
-        key: "part", type: "select", label: "View and export", options: Object.keys(miadyParts), optionLabels: miadyParts,
+        key: "part", type: "select", label: "View and export", options: Object.keys(miadyPreviewParts), optionLabels: miadyPreviewParts,
         hint: "Choose the body to inspect the battery clips and export it separately.",
       }],
     },
