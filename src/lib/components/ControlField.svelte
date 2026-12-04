@@ -34,6 +34,28 @@
   }
 </script>
 
+{#if field.segmented}
+  <div class="field-options">
+    <span class="field-label" id={field.key + "Label"}>
+      <span>{field.label}</span>
+      <span class="hint">{field.hint}</span>
+    </span>
+    <div class="segmented" role="radiogroup" aria-labelledby={field.key + "Label"}>
+      {#each field.options as optionValue}
+        <input
+          id={field.key + "-" + optionValue}
+          name={field.key}
+          type="radio"
+          value={optionValue}
+          checked={value === optionValue}
+          disabled={!active}
+          on:change={handleSelect}
+        />
+        <label for={field.key + "-" + optionValue}>{getSelectOptionLabel(field, optionValue, engine)}</label>
+      {/each}
+    </div>
+  </div>
+{:else}
 <label
   class="field"
   class:field-select={field.type === "select"}
@@ -79,3 +101,25 @@
     </span>
   {/if}
 </label>
+{/if}
+
+<style>
+  .field-options {
+    display: grid;
+    gap: 6px;
+  }
+
+  .field-options .segmented {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .field-options .segmented label {
+    padding-inline: 4px;
+    text-align: center;
+  }
+
+  .field-options .segmented input:focus-visible + label {
+    outline: 2px solid var(--teal);
+    outline-offset: -2px;
+  }
+</style>

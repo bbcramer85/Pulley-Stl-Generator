@@ -19,6 +19,29 @@ const MIADY_DRAIN_DIAMETER = 2;
 const MIADY_MOUNT_SPACING = 100;
 const MIADY_MOUNT_DIAMETER = 6.6;
 const MIADY_MOUNT_DEPTH = 8;
+const SLA_RIM_HEIGHT = 18;
+const SWITCH_HOLE = 12.4;
+const SWITCH_RECESS_DIAMETER = 16.2;
+const SWITCH_RECESS_DEPTH = 0.9;
+const SWITCH_RECESS_CHAMFER = 0.4;
+const SWITCH_PANEL_THICKNESS = 4;
+const SWITCH_SIDE_OFFSET = 38;
+const SWITCH_SIDE_PAD_DIAMETER = 20;
+const SWITCH_SIDE_PAD_PROJECTION = 0.6;
+const SWITCH_TOP_Y = 12;
+const LABEL_OVERLAP = 6;
+const LABEL_MARGIN = 6.35;
+const LABEL_SHEETS = [
+  ["Letter", 279.4, 215.9],
+  ["A4", 297, 210],
+  ["Legal", 355.6, 215.9],
+  ["Tabloid", 431.8, 279.4],
+  ["A3", 420, 297],
+  ["A2", 594, 420],
+  ["Arch C (18 × 24 in)", 609.6, 457.2],
+  ["Arch D (24 × 36 in)", 914.4, 609.6],
+  ["A1", 841, 594],
+].sort(([, widthA, heightA], [, widthB, heightB]) => widthA * heightA - widthB * heightB);
 const TERMINAL_Y = -16;
 const GUIDE_Y = -16;
 const CRADLE_Z = 39;
@@ -62,7 +85,52 @@ const miadyParts = {
   guide: "Curved wire guide",
   latchCoupon: "Snap fit coupon",
   terminalCoupon: "Terminal fit coupon",
+  switchCoupon: "Switch fit coupon",
 };
+
+const miadyBatteryPreset = "12v-7ah";
+const slaBatteryPresets = {
+  "6v-4.5ah": { label: "6 V · 4.5 Ah", size: [71, 49, 107], amazonModel: "Mighty Max ML4-6 6V 4.5Ah F1" },
+  "12v-5ah": { label: "12 V · 5 Ah", size: [91, 71, 107], amazonModel: "Mighty Max ML5-12 12V 5Ah F1" },
+  [miadyBatteryPreset]: { label: "12 V · 7 Ah", size: [151, 65, 96], href: "https://link.amazon/B06zzNVG6" },
+  "12v-9ah": { label: "12 V · 9 Ah", size: [151, 66, 103], amazonModel: "Mighty Max ML9-12 12V 9Ah F2" },
+  "12v-12ah": { label: "12 V · 12 Ah", size: [151, 99, 102], amazonModel: "Mighty Max ML12-12F2 12V 12Ah F2" },
+  custom: { label: "Custom" },
+};
+const switchPositions = { none: "No switch", top: "Top lid", side: "Side wall" };
+const slaPackFields = ["packWidth", "packDepth", "packLength"];
+
+function slaPresetDimensions(presetKey) {
+  const size = slaBatteryPresets[presetKey]?.size;
+  if (!size) return {};
+  const [packWidth, packDepth, packLength] = size;
+  const caseDiameter = 2 * Math.ceil(Math.hypot(packWidth / 2, packDepth / 2) + 10.5);
+  const caseHeight = packLength + 74;
+  return Object.fromEntries(
+    Object.entries({ packWidth, packDepth, packLength, caseDiameter, caseHeight })
+      .map(([key, value]) => [key, value / MM_PER_INCH]),
+  );
+}
+
+function applySlaPreset(fieldKey, value, params) {
+  if (fieldKey === "batteryPreset") return { ...params, ...slaPresetDimensions(value) };
+  if (slaPackFields.includes(fieldKey)) return { ...params, batteryPreset: "custom" };
+  return params;
+}
+
+function slaHardware(params) {
+  const battery = slaBatteryPresets[params.batteryPreset];
+  const links = [
+    { label: "M6 binding posts", href: "https://link.amazon/B0fJpHgJB" },
+    { label: "12 mm latching push-button switch", href: "https://link.amazon/B0b3M29eo" },
+  ];
+  if (battery?.href) links.unshift({ label: "Miady MH1270 battery", href: battery.href });
+  if (battery?.amazonModel) {
+    const query = new URLSearchParams({ k: battery.amazonModel, tag: "b56em9-20" });
+    links.unshift({ label: `Find ${battery.label} batteries on Amazon`, href: `https://www.amazon.com/s?${query}` });
+  }
+  return links;
+}
 
 function length(key, label, hint, min, max, step = 0.1) {
   return { key, label, hint, min: min / MM_PER_INCH, max: max / MM_PER_INCH, step: step / MM_PER_INCH };
@@ -123,19 +191,37 @@ export const dryCellBattery = {
 
 export const miadyDryCellBattery = {
   ...dryCellBattery,
-  label: "Miady 12V Dry Cell",
-  previewTitle: "Miady MH1270 enclosure",
+  label: "SLA Dry Cell",
+  previewTitle: "Sealed lead-acid enclosure",
   filePrefix: "miady-12v-dry-cell",
   stlName: "miady_12v_dry_cell",
   defaults: {
     part: "assembly",
+    batteryPreset: miadyBatteryPreset,
+    switchPosition: "none",
+    ...slaPresetDimensions(miadyBatteryPreset),
     ...Object.fromEntries(Object.entries({
-      caseDiameter: 186, caseHeight: 170, caseWall: 4.5, floor: 8,
-      packWidth: 151, packDepth: 65, packLength: 96, packFit: 1,
+      caseWall: 4.5, floor: 8, packFit: 1,
       snapClearance: 0.4, postSpacing: 40, postHole: 6.6, postCollar: 19, wireBore: 6.5,
     }).map(([key, value]) => [key, value / MM_PER_INCH])),
   },
   controlGroups: [
+    {
+      title: "Battery and switch",
+      fields: [
+        {
+          key: "batteryPreset", type: "select", segmented: true, label: "SLA battery size",
+          options: Object.keys(slaBatteryPresets),
+          optionLabels: Object.fromEntries(Object.entries(slaBatteryPresets).map(([key, preset]) => [key, preset.label])),
+          hint: "Resizes the case and battery locators",
+        },
+        {
+          key: "switchPosition", type: "select", segmented: true, label: "Switch mounting hole",
+          options: Object.keys(switchPositions), optionLabels: switchPositions,
+          hint: `${SWITCH_HOLE} mm bore and ${SWITCH_RECESS_DEPTH} mm recessed seat`,
+        },
+      ],
+    },
     {
       title: "Print",
       fields: [{
@@ -146,8 +232,8 @@ export const miadyDryCellBattery = {
     {
       title: "Case",
       fields: [
-        length("caseDiameter", "Wrap diameter", "Diameter between the raised rims", 173, 230, 1),
-        length("caseHeight", "Overall height", "Allow clearance for the wire guides and connectors", 155, 320, 1),
+        length("caseDiameter", "Wrap diameter", "Diameter between the raised rims", 100, 270, 1),
+        length("caseHeight", "Overall height", "Allow clearance for the wire guides and connectors", 100, 320, 1),
         length("caseWall", "Wall thickness", "Radial thickness above the reinforced foot", 3.5, 6, 0.1),
         length("floor", "Integral floor thickness", "Solid floor below the strap channels", 7, 12, 0.5),
         length("snapClearance", "Snap fit clearance", "Radial clearance between the lid and shell", 0.3, 0.7),
@@ -156,9 +242,9 @@ export const miadyDryCellBattery = {
     {
       title: "Upright battery",
       fields: [
-        length("packWidth", "Battery length", "Long dimension across the round base", 145, 160, 0.5),
-        length("packDepth", "Battery width", "Short dimension across the round base", 60, 72, 0.5),
-        length("packLength", "Battery height", "Measure with the F2 tabs upward", 90, 108, 0.5),
+        length("packWidth", "Battery length", "Long dimension across the round base", 60, 220, 0.5),
+        length("packDepth", "Battery width", "Short dimension across the round base", 35, 125, 0.5),
+        length("packLength", "Battery height", "Measure up to the tips of the tabs", 55, 240, 0.5),
         length("packFit", "Padding clearance per side", "Space for thin pads and print tolerance", 0.55, 1.8, 0.05),
       ],
     },
@@ -174,6 +260,8 @@ export const miadyDryCellBattery = {
   ],
   validate: validateMiadyDimensions,
   metrics: miadyMetrics,
+  applyPreset: applySlaPreset,
+  hardwareLinks: slaHardware,
   buildGuideUrl: "./miady-dry-cell/README.md",
 };
 
@@ -251,6 +339,7 @@ function validateMiadyDimensions(raw) {
   const warnings = [];
   const d = dimensionsFor(raw, miadyDryCellBattery, miadyParts, warnings);
   d.miady = true;
+  d.switchPosition = Object.hasOwn(switchPositions, raw.switchPosition) ? raw.switchPosition : "none";
   d.lidRecess = MIADY_LID_RECESS;
   d.lidRadius = d.inside + MIADY_RABBET - d.snapClearance;
   d.guideStart = MIADY_GUIDE_START;
@@ -260,6 +349,16 @@ function validateMiadyDimensions(raw) {
   d.batteryZ = d.floor + d.strapRailHeight + 1;
   d.packFace = d.batteryZ + d.packLength;
   d.packClearHeight = heightBelowGuides(d);
+  const mountOffset = Math.min(MIADY_MOUNT_SPACING / 2, Math.floor((d.inside - 9) * Math.SQRT1_2 / 5) * 5);
+  d.mountX = mountOffset;
+  d.mountY = mountOffset;
+  const strapX = d.packWidth * 0.245;
+  const strapClearance = 7.1 + MIADY_MOUNT_DIAMETER / 2;
+  if (Math.abs(d.mountX - strapX) < strapClearance && Math.hypot(d.mountX + 5, d.mountY) <= d.inside - 9 && d.mountX < 50) {
+    d.mountX += 5;
+  }
+  const overStrap = Math.abs(d.mountX - strapX) < strapClearance && d.mountY - MIADY_MOUNT_DIAMETER / 2 < d.seatY + 6;
+  d.mountDepth = Math.min(MIADY_MOUNT_DEPTH, d.floor - (overStrap ? 1 : 0));
   if (["assembly", "body"].includes(d.part)) {
     const batteryCorner = Math.hypot(d.seatX, d.seatY);
     const locatorCorner = Math.hypot(d.seatX + 3, d.seatY + 3);
@@ -267,7 +366,10 @@ function validateMiadyDimensions(raw) {
       warnings.push("Increase the wrap diameter or reduce wall thickness to fit the upright battery through the rim and between the floor locators.");
     }
     if (d.packClearHeight < 13) {
-      warnings.push("Increase case height to leave room for insulated F2 connectors and fused wiring above the battery.");
+      warnings.push("Increase case height to leave room for insulated battery connectors and fused wiring.");
+    }
+    if (d.switchPosition === "side" && d.packFace + 13 > d.caseHeight - SWITCH_SIDE_OFFSET) {
+      warnings.push("Increase case height to clear the side switch and its leads above the battery.");
     }
   }
   validateTerminalFit(d, warnings);
@@ -299,13 +401,27 @@ function batteryMetrics(d) {
 }
 
 function miadyMetrics(d) {
+  const wrap = d.caseDiameter * Math.PI;
+  // Start 1 mm above the bottom rim and stop 5 mm below the top rim to clear the vents.
+  const labelTopInset = SLA_RIM_HEIGHT + 5;
+  const labelHeight = d.caseHeight - labelTopInset - SLA_RIM_HEIGHT - 1;
+  const cutWidth = wrap + LABEL_OVERLAP;
+  const sheet = LABEL_SHEETS.find(([, width, height]) =>
+    width >= cutWidth + 2 * LABEL_MARGIN && height >= labelHeight + 2 * LABEL_MARGIN);
   return [
     ["Rim diameter", `${(d.caseDiameter + BAND * 2).toFixed(1)} mm`],
     ["Overall height", `${d.caseHeight.toFixed(1)} mm`],
     ["Integral floor", `${d.floor.toFixed(1)} mm`],
     ["Lid recess", `${d.lidRecess.toFixed(1)} mm`],
     ["Rear vent angle", `${MIADY_VENT_SLOPE}° downward`],
-    ["Mounting pattern", `${MIADY_MOUNT_SPACING} × ${MIADY_MOUNT_SPACING} mm`],
+    ["Mounting pattern", `${d.mountX * 2} × ${d.mountY * 2} mm`],
+    ["Wrap label cut size", `${cutWidth.toFixed(1)} × ${labelHeight.toFixed(1)} mm (${(cutWidth / MM_PER_INCH).toFixed(2)} × ${(labelHeight / MM_PER_INCH).toFixed(2)} in)`],
+    ["Label paper", sheet ? `${sheet[0]} landscape, 100% scale` : "Roll or tiled sheets, 100% scale"],
+    ["Label seam overlap", `${LABEL_OVERLAP} mm`],
+    ...(d.switchPosition !== "none" || d.part === "switchCoupon"
+      ? [["Switch head seat", `Ø${SWITCH_RECESS_DIAMETER} mm × ${SWITCH_RECESS_DEPTH} mm deep`]]
+      : []),
+    ...(d.switchPosition === "side" ? [["Side switch label relief", `Ø${SWITCH_SIDE_PAD_DIAMETER + 1} mm, centered ${(wrap / 2).toFixed(1)} mm from the left edge and ${SWITCH_SIDE_OFFSET - labelTopInset} mm below the top edge. Place the seam opposite the switch.`]] : []),
   ];
 }
 
@@ -383,6 +499,21 @@ export async function generateDryCellBatteryMesh(d, module) {
     ]);
   }
 
+  function sideSwitchPlacement(solid, face) {
+    return translate(keep(solid.rotate([0, -90, 0])), face, 0, d.caseHeight - SWITCH_SIDE_OFFSET);
+  }
+
+  function switchOpening(thickness) {
+    // Z = 0 is the exterior face. Keep a flat shoulder for the switch flange.
+    const seatRadius = SWITCH_RECESS_DIAMETER / 2;
+    return [
+      cylinder(0, 0, -EPSILON, thickness + 2 * EPSILON, SWITCH_HOLE / 2),
+      cylinder(0, 0, -EPSILON, SWITCH_RECESS_DEPTH + EPSILON, seatRadius),
+      cylinder(0, 0, -EPSILON, SWITCH_RECESS_CHAMFER + EPSILON,
+        seatRadius + SWITCH_RECESS_CHAMFER + EPSILON, seatRadius),
+    ];
+  }
+
   function body() {
     const h = d.caseHeight;
     const r = d.radius;
@@ -431,7 +562,7 @@ export async function generateDryCellBatteryMesh(d, module) {
     const lidFace = h - d.lidRecess;
     const seat = lidFace - DECK;
     const rabbet = inside + MIADY_RABBET;
-    const upperLipBottom = h - 18;
+    const upperLipBottom = h - SLA_RIM_HEIGHT;
     const upperRim = [
       [r, upperLipBottom], [r + BAND, h - 15.8], [r + BAND, h - 1.35], [r + 0.2, h],
     ];
@@ -469,13 +600,12 @@ export async function generateDryCellBatteryMesh(d, module) {
         );
       }
     }
-    const mountOffset = MIADY_MOUNT_SPACING / 2;
     const mountRadius = MIADY_MOUNT_DIAMETER / 2;
-    for (const x of [-mountOffset, mountOffset]) {
-      for (const y of [-mountOffset, mountOffset]) {
+    for (const x of [-d.mountX, d.mountX]) {
+      for (const y of [-d.mountY, d.mountY]) {
         rails.push(cylinder(x, y, d.floor - EPSILON, 3.5 + EPSILON, 7.2, 6.4));
         cuts.push(
-          cylinder(x, y, -EPSILON, MIADY_MOUNT_DEPTH + EPSILON, mountRadius),
+          cylinder(x, y, -EPSILON, d.mountDepth + EPSILON, mountRadius),
           cylinder(x, y, -EPSILON, 0.75 + EPSILON, mountRadius + 0.4, mountRadius),
         );
       }
@@ -486,6 +616,14 @@ export async function generateDryCellBatteryMesh(d, module) {
       cuts.push(miadyVent(upperLipBottom - 2.45, azimuth));
     }
     cuts.push(...miadyDrains());
+    if (d.switchPosition === "side") {
+      const face = r + SWITCH_SIDE_PAD_PROJECTION;
+      const padDepth = face - d.inside + 0.7;
+      const pad = cylinder(0, 0, 0, padDepth, SWITCH_SIDE_PAD_DIAMETER / 2);
+      const nutRecess = cylinder(0, 0, SWITCH_PANEL_THICKNESS, padDepth - SWITCH_PANEL_THICKNESS + EPSILON, 9.3);
+      rails.push(sideSwitchPlacement(pad, face));
+      cuts.push(...[...switchOpening(SWITCH_PANEL_THICKNESS), nutRecess].map((cut) => sideSwitchPlacement(cut, face)));
+    }
     return subtract(union([shell, ...rails]), cuts);
   }
 
@@ -551,7 +689,16 @@ export async function generateDryCellBatteryMesh(d, module) {
       ? [...miadyTerminalCuts(-1), ...miadyTerminalCuts(1)]
       : [-1, 1].flatMap((side) => hardwareCuts(side * d.postSpacing / 2, TERMINAL_Y, d.postHole / 2));
     const guidePilot = cylinder(0, GUIDE_Y, d.guideStart - 6.2, 6.4, 2);
+    if (d.switchPosition === "top") {
+      posts.push(...switchOpening(DECK).map((cut) => translate(cut, 0, SWITCH_TOP_Y, 0)));
+    }
     return subtract(union([deck, standoff]), [...posts, guidePilot]);
+  }
+
+  function switchCoupon() {
+    const thickness = d.switchPosition === "top" ? DECK : SWITCH_PANEL_THICKNESS;
+    const blank = cylinder(0, 0, 0, thickness, SWITCH_SIDE_PAD_DIAMETER / 2 + 2);
+    return subtract(blank, switchOpening(thickness));
   }
 
   function base() {
@@ -713,7 +860,7 @@ export async function generateDryCellBatteryMesh(d, module) {
       return {
         triangles: Object.values(previewParts).flat(),
         exportTriangles: [...previewParts.body, ...[layoutLid, layoutGuide].flatMap(solidTriangles)],
-        fileSuffix: "print-layout",
+        fileSuffix: d.switchPosition === "none" ? "print-layout" : `${d.switchPosition}-switch-print-layout`,
         derived: d,
         previewParts,
       };
@@ -753,10 +900,12 @@ export async function generateDryCellBatteryMesh(d, module) {
       };
     }
     const builders = d.miady
-      ? { body: miadyBody, lid, guide, latchCoupon: miadyLatchCoupon, terminalCoupon: miadyTerminalCoupon }
+      ? { body: miadyBody, lid, guide, latchCoupon: miadyLatchCoupon, terminalCoupon: miadyTerminalCoupon, switchCoupon }
       : { body, lid, base, cradle, guide, coupon, latchCoupon };
     const solid = builders[d.part]();
-    return { triangles: solidTriangles(solid), fileSuffix: d.part, derived: d };
+    const hasSwitchHole = (d.part === "body" && d.switchPosition === "side") || (d.part === "lid" && d.switchPosition === "top");
+    const fileSuffix = hasSwitchHole ? `${d.switchPosition}-switch-${d.part}` : d.part;
+    return { triangles: solidTriangles(solid), fileSuffix, derived: d };
   } finally {
     owned.reverse().forEach((solid) => solid.delete());
   }

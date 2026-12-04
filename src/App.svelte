@@ -178,6 +178,7 @@
       [fieldKey]: value,
     };
     nextParams = applyLinkedPreset(fieldKey, value, nextParams, engine);
+    if (activeProject.applyPreset) nextParams = activeProject.applyPreset(fieldKey, value, nextParams);
     clearHeadGasketDeletedForField(fieldKey);
     paramsByProject = {
       ...paramsByProject,

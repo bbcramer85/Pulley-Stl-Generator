@@ -1,6 +1,14 @@
-# Miady 12 V dry-cell replica
+# Sealed lead-acid dry-cell replica
 
-Open **3D Models → Miady 12V Dry Cell** in the generator. The case is sized for one Miady MH1270 from the linked two-pack, with its factory F2 tabs facing up. Side mounting approval for this exact model could not be verified. The default battery envelope rounds up the [Miady listing dimensions](https://www.amazon.com/dp/B0BRN9L82P) to 151 × 65 × 96 mm. Measure your unit with its tabs before printing.
+Open **3D Models → SLA Dry Cell**. Choose the closest battery size to set the case diameter, height, and floor locators. The default is the Miady MH1270 with the factory F2 tabs facing up. Measure the battery through the tips of its tabs before printing. Editing a battery dimension changes the preset to **Custom**. The mounting-hole pattern updates with the case diameter.
+
+| Preset | Battery envelope in mm, length × width × height | Reference model |
+| --- | --- | --- |
+| 6 V, 4.5 Ah | 71 × 49 × 107 | [Mighty Max ML4-6](https://www.mightymaxbattery.com/shop/ups-computer-backup/6v-4-5ah-sla-multipurpose-rechargeable-battery/) |
+| 12 V, 5 Ah | 91 × 71 × 107 | [Mighty Max ML5-12](https://www.mightymaxbattery.com/shop/12v-sla-batteries/ml5-12-12v-5ah-battery-compatible-with-fullriver-hgl5-12a-gp1245f1/) |
+| 12 V, 7 Ah | 151 × 65 × 96 | Miady MH1270 |
+| 12 V, 9 Ah | 151 × 66 × 103 | [Mighty Max ML9-12](https://www.mightymaxbattery.com/shop/12v-sla-batteries/12v-9ah-battery-for-champion-power-equipment-model-46565/) |
+| 12 V, 12 Ah | 151 × 99 × 102 | [Mighty Max ML12-12F2](https://www.mightymaxbattery.com/shop/12v-sla-batteries/ml12-12-12v-12ah-f2-sla-agm-deep-cycle-rechargeable-battery/) |
 
 ## Fit and printing
 
@@ -22,6 +30,10 @@ Open **3D Models → Miady 12V Dry Cell** in the generator. The case is sized fo
 
 Print the **snap fit coupon** to check release force and the **terminal fit coupon** to check the actual threads, collars, washers, and nut engagement. The pictured posts specify 6 mm studs and 19 mm collars. Install the black post at the engraved minus sign and the red post at the engraved plus sign. Print the body upright and the cap with its exterior face down, in the exported orientations. Export the body, lid and guide individually on a typical print bed. Check usable bed width, brim allowance, and Z height before slicing. Inspect the two strap tunnels for clear ends and keep support material off the snap fingers and out of the wire guides. The printed latch and enclosure have not been load-tested.
 
+Choose **Top lid** or **Side wall** for the pictured 12 mm latching switch. Both use a 12.4 mm hole through the panel and a 16.2 mm diameter seat recessed 0.9 mm for the 14 mm switch head. The seat has a chamfered edge. On the side mount, the retaining nut sits in a pocket inside the shell. Print the **switch fit coupon** with your switch position selected and check the fit of the switch and any washer before printing the case.
+
+The preview lists the label's cut width and height and a landscape paper size. The cut width includes a 6 mm seam overlap. Print at 100% scale. With a side switch, place the seam opposite the switch and use the relief position shown beside the preview. Wrap the label before installing the side switch.
+
 Use the revised lid and body together. Four flexible fingers under the recessed lid engage a groove inside the body. Catch the lid edge at the shallow rear notch and lift that side first. Press evenly around the rim to close it. Increase the generator’s **Snap fit clearance** if the coupon takes too much force to release.
 
 Feed two nonconductive straps about 12 mm wide through the raised floor channels before lowering the battery. Add thin pads at the corner locators and on the two support rails. The straps cross the top of the battery away from the F2 tabs. The integral floor carries the battery weight. Support the cap while the leads are connected and carry the case from underneath.
@@ -35,8 +47,10 @@ Battery F2 positive → insulated F2 connector → fuse → positive wire tube �
 Battery F2 negative → insulated F2 connector        → negative wire tube → black post
 ```
 
-Use fully insulated female F2 spade connectors (6.3 mm), flexible stranded wire sized for the load, insulated screw binding posts, and a fuse close to the battery positive tab. Size the fuse for the coil's measured current and the ratings of the posts, leads and connectors. Thread both wires through the curved guides before crimping the post-end ring terminals. The guide attaches to the lid's central 4 mm pilot with a short M3 heat-set insert and one screw. Leave enough slack to lift the cap and keep wires clear of the latches. Verify polarity and coil voltage before connecting the engine.
+Match insulated female spade connectors to the actual battery tabs (F1 is 4.8 mm and F2 is 6.3 mm). Use flexible stranded wire sized for the load, insulated screw binding posts, and a fuse close to the battery positive tab. Size the fuse for the coil's measured current and the ratings of the posts, leads and connectors. Thread both wires through the curved guides before crimping the post-end ring terminals. The guide attaches to the lid's central 4 mm pilot with a short M3 heat-set insert and one screw. Leave enough slack to lift the cap and keep wires clear of the latches. Verify polarity and coil voltage before connecting the engine.
+
+The switch option specifies a mechanical fit. Check the switch's DC inductive-load rating before wiring it directly to an ignition coil. If that rating is unavailable or insufficient, use the switch to control a suitable DC relay and size the relay contacts for the ignition load.
 
 Keep the fuse holder and the insulated F2 connectors near the battery’s terminal end, outside the space directly under the two wire guides. Dry-fit the insulated terminals, fuse and service loop before snapping on the lid.
 
-The two top posts provide battery output. Check that the small rear vents and floor drains are open after printing. The shallow underside channels let the drains reach the edge on a flat surface. Disconnect the engine, lift out the battery, and charge it upright in a ventilated area using a charger for 12 V AGM/SLA batteries. The product label instructs against charging in a sealed container and calls for keeping sparks and flames away.
+The two top posts provide battery output. Check that the small rear vents and floor drains are open after printing. The shallow underside channels let the drains reach the edge on a flat surface. Disconnect the engine, lift out the battery, and charge it upright in a ventilated area with an SLA charger matched to its voltage. Keep sparks and flames away.

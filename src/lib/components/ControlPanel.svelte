@@ -20,6 +20,7 @@
   export let onReset = () => {};
 
   $: isDxf = project.exportType === "dxf";
+  $: hardwareLinks = project.hardwareLinks?.(params);
 
   function dxfToggle(id) {
     return id;
@@ -136,7 +137,19 @@
     {/if}
   </form>
 
-  <AffiliateCards {projectKey} exportType={project.exportType || "stl"} />
+  {#if hardwareLinks}
+    <section class="hardware-links" aria-label="Battery case hardware">
+      <h2>Battery case hardware</h2>
+      <p>As an Amazon Associate I earn from qualifying purchases.</p>
+      <ul>
+        {#each hardwareLinks as link}
+          <li><a href={link.href} target="_blank" rel="sponsored noopener noreferrer">{link.label} <small>(paid link)</small></a></li>
+        {/each}
+      </ul>
+    </section>
+  {:else}
+    <AffiliateCards {projectKey} exportType={project.exportType || "stl"} />
+  {/if}
 
   <div class="actions">
     <button class="primary-action" type="button" disabled={!canDownload} on:click={onDownload}>
@@ -150,3 +163,40 @@
     <p class="status"><a href={project.buildGuideUrl} target="_blank" rel="noopener"><u>Print and wiring guide</u></a></p>
   {/if}
 </aside>
+
+<style>
+  .hardware-links {
+    display: grid;
+    gap: 6px;
+    padding-block: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .hardware-links h2,
+  .hardware-links p,
+  .hardware-links ul {
+    margin: 0;
+  }
+
+  .hardware-links h2 {
+    font-size: 0.95rem;
+  }
+
+  .hardware-links p,
+  .hardware-links small {
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  .hardware-links ul {
+    display: grid;
+    gap: 6px;
+    padding-inline-start: 18px;
+  }
+
+  .hardware-links a {
+    color: var(--teal-dark);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+</style>
