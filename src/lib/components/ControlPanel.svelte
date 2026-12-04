@@ -2,6 +2,7 @@
   import AffiliateCards from "./AffiliateCards.svelte";
   import ControlField from "./ControlField.svelte";
   import CreatorCard from "./CreatorCard.svelte";
+  import WrapLabelPanel from "./WrapLabelPanel.svelte";
   import { isFieldActive } from "../state/control-utils.js";
 
   export let project;
@@ -9,6 +10,8 @@
   export let params;
   export let unit;
   export let engine;
+  export let labelSpec = null;
+  export let onWrapPreviewChange = () => {};
   export let showDxfDimensions = false;
   export let statusText = "Ready to export.";
   export let statusVariant = "";
@@ -136,6 +139,10 @@
       </fieldset>
     {/if}
   </form>
+
+  {#if project.labelSpec}
+    <WrapLabelPanel spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
+  {/if}
 
   {#if hardwareLinks}
     <section class="hardware-links" aria-label="Battery case hardware">

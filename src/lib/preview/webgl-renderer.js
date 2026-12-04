@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 const MAX_PIXEL_RATIO = 1.6;
 const MODEL_PADDING = 1.18;
+const MM_PER_INCH = 25.4;
 
 export class MeshPreviewRenderer {
   constructor(canvas, options = {}) {
@@ -25,6 +26,8 @@ export class MeshPreviewRenderer {
     this.meshObject = null;
     this.outlineObject = null;
     this.guideObject = null;
+    this.wrapObject = null;
+    this.wrapLabel = null;
     this.geometry = null;
     this.edgeGeometry = null;
     this.guideGeometry = null;
@@ -91,6 +94,10 @@ export class MeshPreviewRenderer {
     }
 
     this.bounds = boundsFromBox(combinedBox);
+    if (mesh.derived?.miady && ["assembly", "body"].includes(mesh.derived.part)) {
+      // A tilted cylinder can extend above the fit based on its upright diameter.
+      this.bounds.radius = this.geometry.boundingSphere.radius;
+    }
 
     this.meshObject = new THREE.Mesh(this.geometry, this.material);
     this.group.add(this.meshObject);
@@ -115,6 +122,43 @@ export class MeshPreviewRenderer {
     this.edgeGeometry = new THREE.EdgesGeometry(this.geometry, 34);
     this.outlineObject = new THREE.LineSegments(this.edgeGeometry, this.outlineMaterial);
     this.group.add(this.outlineObject);
+  }
+
+  setWrapLabel(label) {
+    if (this.wrapLabel === label) return;
+    this.disposeWrapLabel();
+    if (!label || !this.meshObject) return;
+
+    const { canvas, spec } = label;
+    const radius = ((spec.width - spec.seamOverlap) / (2 * Math.PI) + 0.12) / MM_PER_INCH;
+    const height = spec.height / MM_PER_INCH;
+    // The paper seam is opposite the side switch, or at the back of the case.
+    const seam = spec.switchCutout ? 1.5 * Math.PI : Math.PI;
+    const geometry = new THREE.CylinderGeometry(radius, radius, height, 288, 1, true, seam);
+    geometry.rotateX(Math.PI / 2);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    const material = new THREE.MeshStandardMaterial({
+      map: texture,
+      roughness: 1,
+      alphaTest: 0.5,
+    });
+    this.wrapObject = new THREE.Mesh(geometry, material);
+    this.wrapObject.position.copy(this.modelCenter).negate();
+    this.wrapObject.position.z += spec.bottom / MM_PER_INCH + height / 2;
+    this.group.add(this.wrapObject);
+    this.wrapLabel = label;
+  }
+
+  disposeWrapLabel() {
+    if (!this.wrapObject) return;
+    this.group.remove(this.wrapObject);
+    this.wrapObject.geometry.dispose();
+    this.wrapObject.material.map.dispose();
+    this.wrapObject.material.dispose();
+    this.wrapObject = null;
+    this.wrapLabel = null;
   }
 
   render(view) {
@@ -160,6 +204,7 @@ export class MeshPreviewRenderer {
   }
 
   disposeMeshObjects() {
+    this.disposeWrapLabel();
     if (this.meshObject) this.group.remove(this.meshObject);
     if (this.outlineObject) this.group.remove(this.outlineObject);
     if (this.guideObject) this.group.remove(this.guideObject);

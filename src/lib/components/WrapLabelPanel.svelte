@@ -1,0 +1,163 @@
+<script>
+  import { triggerDownload } from "../download.js";
+  import { labelDesigns, labelPrintLayout } from "../wrap-label-layout.js";
+
+  export let spec = null;
+  export let onPreviewChange = () => {};
+
+  let design = "blank";
+  let paper = "letter";
+  let scan;
+  let busy = false;
+  let message = "";
+  let failed = false;
+  let showLabel = false;
+
+  $: selected = labelDesigns[design];
+  $: layout = spec ? labelPrintLayout(spec, paper, design, Boolean(scan)) : null;
+  $: onPreviewChange(showLabel ? { design, scan } : null);
+
+  function changeDesign(event) {
+    design = event.currentTarget.value;
+    scan = undefined;
+    showLabel = true;
+    message = "";
+  }
+
+  async function downloadLabel() {
+    if (!spec || busy) return;
+    const request = { spec, design, paper, scan };
+    busy = true;
+    failed = false;
+    message = "";
+    try {
+      const { makeWrapLabelPdf } = await import("../wrap-label-pdf.js");
+      const bytes = await makeWrapLabelPdf(request);
+      const size = `${request.spec.width.toFixed(1)}x${request.spec.height.toFixed(1)}mm`;
+      triggerDownload(new Blob([bytes], { type: "application/pdf" }), `vintage-dry-cell-${request.design}-${size}-${request.paper}.pdf`);
+      message = "Label PDF downloaded.";
+    } catch (error) {
+      console.error(error);
+      failed = true;
+      message = request.scan ? "Unable to read that scan. Choose the JPG or PNG file from the archive." : "Unable to create the label PDF. Try again.";
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<section class="wrap-label" aria-labelledby="wrapLabelHeading">
+  <h2 id="wrapLabelHeading">Paper wrap label</h2>
+  <label class="field field-select" for="wrapLabelDesign">
+    <span class="field-label"><span>Label design</span></span>
+    <span class="select-wrap">
+      <select id="wrapLabelDesign" value={design} on:change={changeDesign}>
+        {#each Object.entries(labelDesigns) as [key, item]}
+          <option value={key}>{item.name}</option>
+        {/each}
+      </select>
+    </span>
+  </label>
+  <label class="label-preview-toggle">
+    <input type="checkbox" bind:checked={showLabel} />
+    Show label on 3D model
+  </label>
+  <label class="field field-select" for="wrapLabelPaper">
+    <span class="field-label"><span>Print format</span></span>
+    <span class="select-wrap">
+      <select id="wrapLabelPaper" bind:value={paper} on:change={() => (message = "")}>
+        <option value="letter">US Letter sheets</option>
+        <option value="single">One-piece print shop PDF</option>
+      </select>
+    </span>
+  </label>
+  {#if selected.archive}
+    {#key design}
+      <div class="archive-scan">
+        <p class="hint">The built-in reproduction is ready to print. For the original artwork, <a href={selected.archive} target="_blank" rel="noopener noreferrer">download the TCI scan</a> for personal printing and choose it here. The image stays on this device.</p>
+        <label for="wrapLabelScan">Optional archive image</label>
+        <input id="wrapLabelScan" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" on:change={(event) => {
+          scan = event.currentTarget.files?.[0];
+          if (scan) showLabel = true;
+          message = "";
+        }} />
+      </div>
+    {/key}
+  {/if}
+  {#if layout}
+    <p class="hint">
+      {spec.width.toFixed(1)} × {spec.height.toFixed(1)} mm.
+      {#if paper === "letter"}
+        {layout.tiles.length} US Letter {layout.tiles.length === 1 ? "sheet" : "sheets"}, landscape.
+      {:else}
+        One {layout.pageWidth.toFixed(0)} × {layout.pageHeight.toFixed(0)} mm sheet.
+      {/if}
+      Print at 100% / Actual Size.
+    </p>
+  {/if}
+  <button class="primary-action label-download" type="button" disabled={!spec || busy} on:click={downloadLabel}>
+    {busy ? "Preparing label…" : "Download label PDF"}
+  </button>
+  {#if message}
+    <p class:warning={failed} class="status" role="status">{message}</p>
+  {/if}
+</section>
+
+<style>
+  .wrap-label {
+    display: grid;
+    gap: 10px;
+    padding-block: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .wrap-label h2,
+  .wrap-label p {
+    margin: 0;
+  }
+
+  .wrap-label h2 {
+    font-size: 0.95rem;
+  }
+
+  .archive-scan {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+
+  .label-preview-toggle {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  .label-preview-toggle input {
+    accent-color: var(--teal);
+  }
+
+  .archive-scan label {
+    font-weight: 700;
+    font-size: 0.84rem;
+  }
+
+  .archive-scan a {
+    color: var(--teal-dark);
+    text-decoration: underline;
+  }
+
+  .archive-scan input {
+    width: 100%;
+    font-size: 0.84rem;
+  }
+
+  .label-download {
+    min-height: 42px;
+    border-radius: 7px;
+    font-weight: 800;
+  }
+</style>

@@ -49,6 +49,7 @@
   let statusOverrideVariant = "";
   let isExporting = false;
   let rebuildVersion = 0;
+  let wrapSelection = null;
   let view = {
     ...defaultMeshView,
     showDxfDimensions: false,
@@ -56,6 +57,7 @@
 
   $: activeProject = projectConfigs[projectKey];
   $: activeParams = paramsByProject[projectKey];
+  $: labelSpec = derived ? activeProject.labelSpec?.(derived) : null;
   $: engine.setUnit(unit);
   $: metricRows = derived && unit ? activeProject.metrics(derived) : [];
   $: blockingWarnings = warnings.filter(isBlockingWarning);
@@ -76,6 +78,10 @@
     if (!projectKeys || projectKeys.includes(projectKey)) return false;
     projectKey = projectKeys[0];
     return true;
+  }
+
+  function handleWrapPreviewChange(selection) {
+    wrapSelection = selection;
   }
 
   function rebuild(nextParams = activeParams, options = {}) {
@@ -139,7 +145,11 @@
   }
 
   function defaultPreviewViewFor(key = projectKey) {
-    return projectPreviewViews[key] || defaultMeshView;
+    const preset = projectPreviewViews[key] || defaultMeshView;
+    if (key === "miadyDryCellBattery" && paramsByProject[key].switchPosition === "side") {
+      return { ...preset, rotZ: preset.rotZ - Math.PI / 2 };
+    }
+    return preset;
   }
 
   function applyDefaultPreviewView(key = projectKey) {
@@ -418,6 +428,8 @@
         params={activeParams}
         {unit}
         {engine}
+        {labelSpec}
+        onWrapPreviewChange={handleWrapPreviewChange}
         showDxfDimensions={view.showDxfDimensions}
         {statusText}
         {statusVariant}
@@ -475,6 +487,8 @@
         <PreviewCanvas
           {mesh}
           {view}
+          {labelSpec}
+          {wrapSelection}
           context={previewContext}
           {projectKey}
           onViewChange={(nextView) => {

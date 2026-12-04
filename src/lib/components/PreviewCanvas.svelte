@@ -7,6 +7,8 @@
   export let view;
   export let context;
   export let projectKey;
+  export let labelSpec = null;
+  export let wrapSelection = null;
   export let onViewChange = () => {};
   export let onZoomChange = () => {};
   export let onHeadGasketDelete = () => {};
@@ -22,8 +24,12 @@
   let webglRenderer = null;
   let webglCanvas = null;
   let resizeObserver = null;
+  let wrapTexture = null;
+  let wrapRequest = 0;
 
   $: previewMode = mesh?.kind === "dxf" ? "dxf" : "mesh";
+  $: canShowWrap = Boolean(mesh?.derived?.miady && ["assembly", "body"].includes(mesh.derived.part));
+  $: updateWrap(canShowWrap ? labelSpec : null, wrapSelection);
   $: showMeshOutline = !["lineshaftHanger", "speedReductionBracket"].includes(projectKey);
   $: if (!dragging && view !== lastParentView) {
     localView = view;
@@ -37,6 +43,23 @@
       renderQueued = false;
       drawPreview();
     });
+  }
+
+  async function updateWrap(spec, selection) {
+    const request = ++wrapRequest;
+    wrapTexture = null;
+    requestRender();
+    if (!spec || !selection) return;
+
+    try {
+      const { makeWrapTexture } = await import("../wrap-label-preview.js");
+      const result = await makeWrapTexture(spec, selection);
+      if (request !== wrapRequest) return;
+      wrapTexture = result;
+      requestRender();
+    } catch (error) {
+      if (request === wrapRequest) console.error("Unable to display the paper wrap.", error);
+    }
   }
 
   function drawPreview() {
@@ -56,6 +79,7 @@
 
     webglRenderer.setOptions({ showOutline: showMeshOutline });
     webglRenderer.setMesh(mesh);
+    webglRenderer.setWrapLabel(wrapTexture);
     webglRenderer.render(localView || view);
   }
 
@@ -153,6 +177,7 @@
   afterUpdate(requestRender);
 
   onDestroy(() => {
+    wrapRequest++;
     window.removeEventListener("resize", requestRender);
     resizeObserver?.disconnect();
     disposeWebglRenderer();
@@ -163,7 +188,7 @@
   <canvas
     id="previewCanvas"
     bind:this={canvas}
-    aria-label="Model preview"
+    aria-label={wrapTexture ? "Model preview with paper wrap label" : "Model preview"}
     on:pointerdown={handlePointerDown}
     on:pointermove={handlePointerMove}
     on:pointerup={handlePointerUp}
