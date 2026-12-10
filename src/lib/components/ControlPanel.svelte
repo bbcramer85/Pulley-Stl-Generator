@@ -4,6 +4,7 @@
   import CreatorCard from "./CreatorCard.svelte";
   import WrapLabelPanel from "./WrapLabelPanel.svelte";
   import { isFieldActive } from "../state/control-utils.js";
+  import { recordDownload } from "../site-counts.js";
 
   export let project;
   export let projectKey;
@@ -142,7 +143,7 @@
   </form>
 
   {#if project.labelSpec}
-    <WrapLabelPanel spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
+    <WrapLabelPanel {projectKey} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
   {/if}
 
   {#if hardwareLinks}
@@ -169,7 +170,7 @@
 
   <div class="actions">
     {#if modelDownload}
-      <a class="primary-action save-file" href={modelDownload.url} download={modelDownload.fileName}>
+      <a class="primary-action save-file" href={modelDownload.url} download={modelDownload.fileName} on:click={() => recordDownload(modelDownload.pageKey)}>
         Save {isDxf ? "DXF" : "STL"}
       </a>
     {:else}

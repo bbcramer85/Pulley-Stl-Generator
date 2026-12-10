@@ -49,9 +49,23 @@ select {
 
 .workspace {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100vh;
   min-height: 0;
+}
+
+.site-totals {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 18px;
+  padding: 0 18px max(6px, env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .workspace-nav {
@@ -2108,7 +2122,7 @@ legend {
   }
 
   .workspace:has(.calculator-shell:not([hidden])) {
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
   }
 
   .app-shell {
@@ -2553,7 +2567,7 @@ legend {
 
 @media (max-width: 900px) {
   .workspace:has(.control-panel .controls input[type="number"]:focus) {
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
   .workspace:has(.control-panel .controls input[type="number"]:focus) .workspace-nav {

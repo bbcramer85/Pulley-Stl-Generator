@@ -1,9 +1,11 @@
 <script>
   import { onDestroy } from "svelte";
   import { createDownload, releaseDownload, startDesktopDownload } from "../download.js";
+  import { recordDownload } from "../site-counts.js";
   import { labelDesigns, labelPrintLayout } from "../wrap-label-layout.js";
 
   export let spec = null;
+  export let projectKey;
   export let onPreviewChange = () => {};
 
   let design = "blank";
@@ -18,7 +20,7 @@
 
   $: selected = labelDesigns[design];
   $: layout = spec ? labelPrintLayout(spec, paper, design, Boolean(scan)) : null;
-  $: downloadSettings = { spec, design, paper, scan };
+  $: downloadSettings = { spec, design, paper, scan, projectKey };
   $: if (downloadSettings) clearLabelDownload();
   $: onPreviewChange(showLabel ? { design, scan } : null);
 
@@ -47,7 +49,7 @@
       if (destroyed || request !== downloadSettings) return;
       const size = `${request.spec.width.toFixed(1)}x${request.spec.height.toFixed(1)}mm`;
       const fileName = `vintage-dry-cell-${request.design}-${size}-${request.paper}.pdf`;
-      labelDownload = createDownload(new Blob([bytes], { type: "application/pdf" }), fileName);
+      labelDownload = createDownload(new Blob([bytes], { type: "application/pdf" }), fileName, request.projectKey);
       startDesktopDownload(labelDownload);
       message = "PDF ready to save.";
     } catch (error) {
@@ -115,7 +117,7 @@
     </p>
   {/if}
   {#if labelDownload}
-    <a class="primary-action save-file" href={labelDownload.url} download={labelDownload.fileName}>Save PDF</a>
+    <a class="primary-action save-file" href={labelDownload.url} download={labelDownload.fileName} on:click={() => recordDownload(labelDownload.pageKey)}>Save PDF</a>
     <a class="status" href={labelDownload.url} target="_blank" rel="noopener"><u>Open PDF in a new tab</u></a>
   {:else}
     <button class="primary-action label-download" type="button" disabled={!spec || busy} on:click={downloadLabel}>

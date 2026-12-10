@@ -1,11 +1,12 @@
 import { createOnePieceStlMesh } from "./manifold-union.js";
+import { recordDownload } from "./site-counts.js";
 
 export function isBlockingWarning(message) {
   return !message.startsWith("Recommended change:");
 }
 
-export function createDownload(blob, fileName) {
-  return { url: URL.createObjectURL(blob), fileName };
+export function createDownload(blob, fileName, pageKey) {
+  return Object.freeze({ url: URL.createObjectURL(blob), fileName, pageKey });
 }
 
 export function releaseDownload(download) {
@@ -15,7 +16,7 @@ export function releaseDownload(download) {
   }
 }
 
-export function startDesktopDownload({ url, fileName }) {
+export function startDesktopDownload({ url, fileName, pageKey }) {
   // Give mobile browsers a direct tap on the prepared file, after generation finishes.
   if (window.matchMedia("(max-width: 900px), (pointer: coarse)").matches || navigator.userActivation?.isActive === false) return;
   const link = document.createElement("a");
@@ -24,6 +25,7 @@ export function startDesktopDownload({ url, fileName }) {
   document.body.appendChild(link);
   link.click();
   link.remove();
+  void recordDownload(pageKey);
 }
 
 export async function prepareModelDownload({ engine, project, params, mesh, unit }) {

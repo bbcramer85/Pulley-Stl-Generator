@@ -1,9 +1,24 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
+import { counterFilePath, createCounterHandler, createCounterStore } from "./server/counters.js";
+
+function localCounters() {
+  const install = (server) => {
+    const handleCounters = createCounterHandler(createCounterStore(counterFilePath()));
+    server.middlewares.use(async (request, response, next) => {
+      if (!await handleCounters(request, response)) next();
+    });
+  };
+  return {
+    name: "local-counters",
+    configureServer: install,
+    configurePreviewServer: install,
+  };
+}
 
 export default defineConfig({
   base: "./",
-  plugins: [svelte()],
+  plugins: [svelte(), localCounters()],
   server: {
     host: "0.0.0.0",
   },

@@ -1,21 +1,8 @@
 import { legacy } from "./legacy.js";
 import { miadyDryCellBattery } from "./dry-cell-battery.js";
+import { generatorPageKeys } from "./counter-pages.js";
 
-export const projectOrder = [
-  "flatBeltPulley",
-  "vBeltPulley",
-  "sprocket",
-  "straightCutGear",
-  "bevelGear",
-  "shaftSpacer",
-  "lineshaftHanger",
-  "speedReductionBracket",
-  "miadyDryCellBattery",
-  "headGasket",
-  "roundIgnitorGasket",
-  "squareIgnitorGasket",
-  "dripOilerGasket",
-];
+export const projectOrder = generatorPageKeys;
 
 export const projectKeysByCategory = {
   models: [

@@ -5,6 +5,7 @@
   import PreviewCanvas from "./lib/components/PreviewCanvas.svelte";
   import ProjectTabs from "./lib/components/ProjectTabs.svelte";
   import SpeedCalculatorPage from "./lib/components/SpeedCalculatorPage.svelte";
+  import SiteTotals from "./lib/components/SiteTotals.svelte";
   import { createDownload, isBlockingWarning, prepareModelDownload, releaseDownload, startDesktopDownload } from "./lib/download.js";
   import { legacy } from "./lib/legacy.js";
   import { cloneDefaults, createProjectConfigs, projectKeysByCategory, projectOrder } from "./lib/projects.js";
@@ -36,6 +37,7 @@
 
   let projectKey = "flatBeltPulley";
   let workspace = "models";
+  let countersReady = false;
   let unit = "in";
   let paramsByProject = initialParams;
   let deletedFeatures = {
@@ -73,6 +75,7 @@
     formatDimension,
   };
   $: visibleProjectKeys = projectKeysByCategory[workspace] || projectKeysByCategory.models;
+  $: counterPageKey = countersReady ? (workspace === "speed" || workspace === "tractor" ? workspace : projectKey) : null;
 
   function alignProjectToWorkspace(nextWorkspace = workspace) {
     const projectKeys = projectKeysByCategory[nextWorkspace];
@@ -231,6 +234,7 @@
   async function handleDownload() {
     if (!canDownload) return;
     const version = rebuildVersion;
+    const downloadPageKey = projectKey;
     isExporting = true;
     statusOverrideVariant = "";
     statusOverride = "Preparing your file…";
@@ -244,7 +248,7 @@
         unit,
       });
       if (version !== rebuildVersion) return;
-      modelDownload = createDownload(blob, fileName);
+      modelDownload = createDownload(blob, fileName, downloadPageKey);
       startDesktopDownload(modelDownload);
       statusOverride = exportResult
         ? `One-piece STL ready to save. Joined ${exportResult.sourceComponentCount} shells into ${exportResult.unionedComponentCount} closed mesh.`
@@ -383,6 +387,7 @@
     rebuild(paramsByProject[projectKey], { projectKey });
     fitDxfPreviewAfterLayout(projectConfigs[projectKey]);
 
+    countersReady = true;
     return () => {
       window.removeEventListener("hashchange", syncWorkspaceFromHash);
       releaseDownload(modelDownload);
@@ -522,4 +527,6 @@
   <div class="calculator-shell" hidden={workspace !== "tractor"}>
     <SpeedCalculatorPage mode="tractor" />
   </div>
+
+  <SiteTotals pageKey={counterPageKey} />
 </div>

@@ -1,0 +1,22 @@
+export const generatorPageKeys = Object.freeze([
+  "flatBeltPulley",
+  "vBeltPulley",
+  "sprocket",
+  "straightCutGear",
+  "bevelGear",
+  "shaftSpacer",
+  "lineshaftHanger",
+  "speedReductionBracket",
+  "miadyDryCellBattery",
+  "headGasket",
+  "roundIgnitorGasket",
+  "squareIgnitorGasket",
+  "dripOilerGasket",
+]);
+
+export const counterPageKeys = Object.freeze([...generatorPageKeys, "speed", "tractor"]);
+const allowedPages = new Set(counterPageKeys);
+
+export function isCounterPage(pageKey) {
+  return allowedPages.has(pageKey);
+}
