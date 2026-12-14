@@ -3,8 +3,11 @@
   import MeasurementInput from "./MeasurementInput.svelte";
   import { onMount } from "svelte";
   import { driveSupplyAffiliateCards } from "../affiliates.js";
+  import ToolGuide from "./ToolGuide.svelte";
+  import { sharePath, validDrive, copyAddress, updateAddress } from "../share.js";
 
   export let active;
+  export let shared = null;
   export let onDesign;
   export let mode = "speed";
   export let phoneLayout = false;
@@ -36,7 +39,8 @@
   let desiredRpm = 50;
   let solveFor = "driven";
   let saveMessage = "";
-  const saved = readSettings("drive-" + mode);
+  const saved = validDrive(shared) ? shared : readSettings("drive-" + mode);
+  if (typeof saved.showAnimation === "boolean") showAnimation = saved.showAnimation;
   if (Number.isInteger(saved.nextStageId) && saved.nextStageId > 0 && Number.isFinite(saved.n1)
       && ["driver", "driven"].includes(saved.solveFor) && ["flatBeltPulley", "vBeltPulley"].includes(saved.pulleyType)
       && Array.isArray(saved.belts) && Array.isArray(saved.straights) && Array.isArray(saved.stageOrder)
@@ -47,9 +51,15 @@
     shaftSpacings = belts.map(() => 170);
   }
 
-  $: settings = { n1, targetMin, targetMax, driveDia, driveUnit, belts, straights, stageOrder, nextStageId,
+  $: settings = { n1, targetMin, targetMax, driveDia, driveUnit, belts, straights, stageOrder, nextStageId, showAnimation,
     chosenBelt, pulleyType, desiredRpm, solveFor, showBeltTrain, showGearTrain, showIceCreamDisplay };
   $: if (settings) saveMessage = "";
+  $: drivePath = validDrive(settings) ? sharePath(mode, settings) : null;
+  $: if (active && drivePath) updateAddress(mode, drivePath);
+
+  async function copyDrive() {
+    if (await copyAddress(drivePath)) saveMessage = "Drive link copied.";
+  }
 
   function saveDrive() {
     saveMessage = saveSettings("drive-" + mode, settings)
@@ -647,6 +657,8 @@
 
 {#snippet driveTools()}
   <div class="drive-tools">
+    <ToolGuide pageKey={mode} />
+    {#if shared && !validDrive(shared)}<p role="alert">This link could not restore the drive. Check each stage.</p>{/if}
     <details>
       <summary>Size and design pulleys</summary>
       {#if selectedBelt}
@@ -687,7 +699,10 @@
         <p>Add a belt stage to size a pulley.</p>
       {/if}
     </details>
-    <button type="button" disabled={!calc.valid || (mode === "tractor" && !safe(driveDia))} on:click={saveDrive}>Save drive configuration</button>
+    <div class="drive-actions">
+      <button type="button" disabled={!calc.valid || (mode === "tractor" && !safe(driveDia))} on:click={saveDrive}>Save drive configuration</button>
+      <button type="button" disabled={!drivePath || !calc.valid} on:click={copyDrive}>Copy link</button>
+    </div>
     {#if saveMessage}<p class="hint" role="status">{saveMessage}</p>{/if}
     <label class="fine-steps"><input type="checkbox" bind:checked={$fineSteps} /> Fine adjustment · 0.01</label>
   </div>
@@ -1484,6 +1499,8 @@
 
 <style>
   .drive-tools { display: grid; gap: 9px; font-size: .83rem; }
+  .drive-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .drive-actions button { flex: 1 0 auto; }
   .drive-tools details { padding: 9px 10px; border-radius: 6px; background: #edf5f1; }
   .drive-tools summary { color: var(--teal-dark); font-weight: 750; cursor: pointer; }
   .drive-tools details label, .solution { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 10px 0; }

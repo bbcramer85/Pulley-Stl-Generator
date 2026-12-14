@@ -1,6 +1,7 @@
 <script>
   import { needsSaveTap, startDesktopDownload } from "../download.js";
   import { recordDownload } from "../site-counts.js";
+  import { copyAddress } from "../share.js";
 
   export let onRequested = () => {};
   let dialog;
@@ -10,6 +11,7 @@
   let readyFile = null;
   let error = "";
   let requested = false;
+  let copied = false;
 
   export function reset() {
     dialog?.close();
@@ -17,6 +19,7 @@
     fileName = "";
     error = "";
     requested = false;
+    copied = false;
   }
 
   export async function prepare(fileFormat) {
@@ -62,7 +65,7 @@
     {#if fileName}<p class="filename">{fileName}</p>{/if}
     {#if requested}
       <p>Check <strong>Downloads</strong> in your browser or Files app.</p>
-      <p class="help">Nothing there? If you’re in Facebook, open this page in Chrome or Safari and try again.</p>
+      <p class="help">No file in Facebook? Copy this link, paste it in Chrome or Safari and download again.</p>
     {:else if error}
       <p class="failure">{error}</p>
     {:else if readyFile}
@@ -72,6 +75,9 @@
     {/if}
   </div>
   <div class="actions">
+    {#if requested}
+      <button type="button" on:click={async () => copied = await copyAddress(location.href)}>{copied ? "Link copied" : "Copy design link"}</button>
+    {/if}
     {#if readyFile && !requested}
       <a href={readyFile.url} download={readyFile.fileName} on:click={() => requestSave(readyFile)}>
         Save {format}

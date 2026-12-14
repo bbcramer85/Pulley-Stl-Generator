@@ -2,7 +2,10 @@
   import { onMount, tick } from "svelte";
   import { catalogPartMs, catalogPreviewMs } from "./lib/tour-timing.js";
   import Catalog from "./lib/components/Catalog.svelte";
-  import { projectLinks, readSettings, saveSettings, restorePart, track } from "./lib/workshop.js";
+  import PartGuide from "./lib/components/PartGuide.svelte";
+  import { pageKeyFromSlug, toolLinks } from "./lib/guides.js";
+  import { sharePath, partState, restoreDesign, readDesign, updateAddress, copyAddress } from "./lib/share.js";
+  import { readSettings, saveSettings, restorePart, track } from "./lib/workshop.js";
   import ControlPanel from "./lib/components/ControlPanel.svelte";
   import MetricPills from "./lib/components/MetricPills.svelte";
   import PreviewCanvas from "./lib/components/PreviewCanvas.svelte";
@@ -45,24 +48,38 @@
   let activeDrive = "speed";
   let previewPanel;
   let expandButton;
+  let guideOpen = false;
+  let guideButton;
   const productAnchors = {};
   let hoveredProduct = null;
 
+  let wrapSettings = { design: "blank", paper: "letter", showLabel: false };
+  let shareError = "";
+  let linkedDrive = {};
+
+  function designPath(key = projectKey) {
+    const state = partState(key, projectConfigs[key], paramsByProject[key], unit,
+      deletedFeatures, view.showDxfDimensions, wrapSettings);
+    return sharePath(key, state);
+  }
+
   async function copyProjectLink() {
-    const url = new URL(location.href);
-    url.hash = projectLinks[projectKey];
-    try {
-      await navigator.clipboard.writeText(url.href);
+    if (await copyAddress(designPath())) {
       copyText = "Link copied";
       clearTimeout(copyTimer);
       copyTimer = setTimeout(() => copyText = "Copy link", 1900);
-    } catch {
-      window.prompt("Copy this part link", url.href);
     }
+  }
+
+  function updateDesignAddress() {
+    if (tourStep >= 0 || !projectKeysByCategory[workspace]) return;
+    shareError = "";
+    updateAddress(projectKey, designPath());
   }
 
   function remember() {
     if (warnings.some(isBlockingWarning)) return;
+    updateDesignAddress();
     saveSettings(projectKey, {
       params: paramsByProject[projectKey],
       deleted: projectKey === "headGasket" ? deletedFeatures : [],
@@ -229,8 +246,13 @@
     return true;
   }
 
-  function handleWrapPreviewChange(selection) {
+  function handleWrapPreviewChange(selection, settings) {
     wrapSelection = selection;
+    if (settings.design !== wrapSettings.design || settings.paper !== wrapSettings.paper ||
+        settings.showLabel !== wrapSettings.showLabel) {
+      wrapSettings = settings;
+      updateDesignAddress();
+    }
   }
 
   function rebuild(nextParams = activeParams, options = {}) {
@@ -391,6 +413,7 @@
     if (!engine.unitOptions[nextUnit] || nextUnit === unit) return;
     unit = nextUnit;
     saveSettings("preferences", { unit });
+    updateDesignAddress();
     rebuild(activeParams);
     fitDxfPreviewAfterLayout(activeProject);
   }
@@ -494,31 +517,45 @@
     };
   }
 
-  const workspaceHashes = { speed: "rpm-calculator", tractor: "tractor", "hit-and-miss": "hit-and-miss" };
-
   function writeLocation(key = projectKey) {
     if (tourStep >= 0) return;
-    const hash = workspaceHashes[workspace] ?? projectLinks[key];
-    window.history.replaceState(null, "", location.pathname + location.search + "#" + hash);
+    shareError = "";
+    if (toolLinks[workspace]) updateAddress(workspace, sharePath(workspace));
+    else updateAddress(key, designPath(key));
   }
 
   function syncWorkspaceFromHash(event) {
     const hash = location.hash.slice(1);
+    const slug = location.pathname.replace(/^\/|\/$/g, "").replace(/\.html$/, "");
+    const linked = pageKeyFromSlug(hash) || pageKeyFromSlug(slug);
+    const encoded = !hash && linked && new URLSearchParams(location.search).get("design");
+    const state = encoded ? readDesign(linked, encoded) : null;
     if (event) stopWorkshopTour(false, true);
     engineEntry = "";
-    const aliases = { "miady-dry-cell": "miadyDryCellBattery", gaskets: "headGasket" };
-    const linked = Object.keys(projectLinks).find(key => projectLinks[key] === hash);
-    const tool = Object.keys(workspaceHashes).find(key => workspaceHashes[key] === hash);
-    if (tool || hash === "calculator") {
-      setWorkspace(tool ?? "speed");
+    if (toolLinks[linked]) {
+      if (encoded) linkedDrive = { ...linkedDrive, [linked]: state || {} };
+      setWorkspace(linked);
       return;
     }
-    const key = linked || (Object.hasOwn(aliases, hash) ? aliases[hash] : "flatBeltPulley");
+    const key = linked || "flatBeltPulley";
     workspace = projectCategoryForKey(key);
     if (projectKey !== key) changeProject(key);
+    if (encoded) {
+      const design = restoreDesign(key, projectConfigs[key], state);
+      if (design) {
+        paramsByProject[key] = design.params;
+        unit = design.unit;
+        if (key === "headGasket") deletedFeatures = design.deleted;
+        if (design.wrap) wrapSettings = design.wrap;
+        view = { ...view, showDxfDimensions: design.dimensions };
+      } else {
+        shareError = "This design link is incomplete. Check the settings before you download.";
+      }
+    }
     applyDefaultPreviewView(key);
     rebuild(paramsByProject[key], { projectKey: key });
-    if (hash && !linked) writeLocation();
+    if (!shareError && (linked || Object.keys(paramsByProject[key]).some(name =>
+      paramsByProject[key][name] !== projectConfigs[key].defaults[name]) || unit !== "in")) writeLocation(key);
   }
 
   function setWorkspace(nextWorkspace) {
@@ -649,7 +686,7 @@
     try { tourSeen = localStorage.getItem(firstTourKey) === "1"; } catch { /* Storage is optional. */ }
     const events = ["pointerdown", "click", "keydown", "focusin", "input", "change", "wheel"];
     for (const name of events) document.addEventListener(name, handleTourInteraction, { capture: true, passive: true });
-    const directVisit = Boolean(location.hash);
+    const directVisit = Boolean(location.hash || location.pathname !== "/");
     const startOnFirstVisit = () => {
       if (!directVisit && !tourSeen && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         const landingKey = projectKeysByCategory[workspace] ? projectKey : workspace;
@@ -757,6 +794,7 @@
         {unit}
         {engine}
         {labelSpec}
+        {wrapSettings}
         onWrapPreviewChange={handleWrapPreviewChange}
         showDxfDimensions={view.showDxfDimensions}
         {statusText}
@@ -770,6 +808,7 @@
         onFieldChange={handleFieldChange}
         onDxfDimensionsChange={(showDxfDimensions) => {
           view = { ...view, showDxfDimensions, zoom: 1 };
+          updateDesignAddress();
           fitDxfPreviewAfterLayout(activeProject);
         }}
         onReset={handleReset}
@@ -782,7 +821,16 @@
           <div class="model-toolbar" class:show-start-cue={startCue && phoneLayout}>
             <div class="preview-tools">
               <Catalog projects={projectConfigs} active={projectKey} select={handleProjectChange} />
-              <button type="button" on:click={copyProjectLink}>{copyText}</button>
+              {#if !tourActive}
+                <button class="guide-toggle" type="button" bind:this={guideButton} aria-expanded={guideOpen}
+                  aria-controls="part-guide" on:click={() => guideOpen = !guideOpen}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14" />
+                  </svg>
+                  How to use
+                </button>
+              {/if}
+              <button type="button" disabled={blockingWarnings.length > 0} title="Copy this design with its settings" on:click={copyProjectLink}>{copyText}</button>
               <button type="button" class="expand-view" bind:this={expandButton} on:click={toggleExpanded}>
                 {expanded ? "Close" : "⛶ Expand"}
               </button>
@@ -802,6 +850,11 @@
                 <button aria-label="Zoom in" on:click={() => setPreviewZoom(view.zoom * 1.18)}>+</button>
               </div>
             {/if}
+            {#if !tourActive}
+              <PartGuide {projectKey} project={activeProject} open={guideOpen} mobile={tapToSave}
+                onClose={() => { guideOpen = false; guideButton?.focus({ preventScroll: true }); }} />
+            {/if}
+            {#if shareError}<p class="status warning" role="alert">{shareError}</p>{/if}
             {#if activeProject.previewParts}
               <div class="battery-view-picker">
                 <label for="battery-view">View and export</label>
@@ -887,11 +940,11 @@
   {/if}
 
   <div class="calculator-shell" hidden={workspace !== "speed"}>
-    {#if speedOpened}<SpeedCalculatorPage mode="speed" {phoneLayout} active={workspace === "speed" && !tourActive} onDesign={designPulley} tourDriverDiameter={tourStops[tourStep]?.workspace === "speed" ? tourDiameter : undefined} />{/if}
+    {#if speedOpened}<SpeedCalculatorPage mode="speed" shared={linkedDrive.speed} {phoneLayout} active={workspace === "speed" && !tourActive} onDesign={designPulley} tourDriverDiameter={tourStops[tourStep]?.workspace === "speed" ? tourDiameter : undefined} />{/if}
   </div>
 
   <div class="calculator-shell" hidden={workspace !== "tractor"}>
-    {#if tractorOpened}<SpeedCalculatorPage mode="tractor" {phoneLayout} active={workspace === "tractor" && !tourActive} onDesign={designPulley} />{/if}
+    {#if tractorOpened}<SpeedCalculatorPage mode="tractor" shared={linkedDrive.tractor} {phoneLayout} active={workspace === "tractor" && !tourActive} onDesign={designPulley} />{/if}
   </div>
 
   {#if workspace === "hit-and-miss"}

@@ -112,6 +112,7 @@ export function createCounterStore(filePath) {
       if (name === "visits" && ["mobile", "desktop"].includes(metadata.device)) {
         next = withActivity(next, pageKey, metadata.device);
       }
+      if (metadata.source === "facebook") next = withActivity(next, pageKey, "facebook-" + name);
       if (name === "downloads" && metadata.first) {
         next = withActivity(next, pageKey, "converted");
         if (validActivity(pageKey, "battery", metadata.battery)) {
@@ -210,6 +211,7 @@ export function createCounterHandler(store, { onError = console.error, localPrev
       }
       const counts = counter ? await store.increment(pageKey, counter, {
         device: request.headers["x-workshop-device"],
+        source: request.headers["x-workshop-source"],
         first: request.headers["x-first-download"] === "1",
         battery: request.headers["x-battery-choice"],
       }) : await store.get(pageKey);

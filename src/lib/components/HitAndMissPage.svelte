@@ -1,5 +1,6 @@
 <script>
   import DownloadPrompt from "./DownloadPrompt.svelte";
+  import ToolGuide from "./ToolGuide.svelte";
   import { track } from "../workshop.js";
   import { supplySearch } from "../affiliates.js";
   export let initialView = "";
@@ -34,7 +35,8 @@
     <iframe
       title="Interactive hit-and-miss engine model" src={"./hit-and-miss/index.html" + (initialView ? "?paused&view=" + initialView : "")}></iframe>
     <details class="engine-supplies">
-      <summary>Printing supplies and hardware</summary>
+      <summary>Instructions, FAQs and printing supplies</summary>
+      <ToolGuide pageKey="hit-and-miss" />
       <p>Check the assembly guide for screw sizes and the printed bearing parts.</p>
       {#each supplies as [label, query]}
         <a href={supplySearch(query)} target="_blank" rel="sponsored noopener noreferrer"
@@ -48,7 +50,7 @@
 <style>
   .engine-shell { min-height: 0; padding: 12px 18px 18px; }
   .engine-panel { height: 100%; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .engine-supplies { padding: 7px 12px; font-size: .82rem; border-top: 1px solid var(--line); color: var(--teal-dark); }
+  .engine-supplies { padding: 7px 12px; font-size: .82rem; border-top: 1px solid var(--line); color: var(--teal-dark); max-height: 40dvh; overflow: auto; }
   summary { font-weight: 700; cursor: pointer; }
   .engine-supplies a { display: inline-block; margin: 6px 12px 0 0; text-decoration: underline; }
   .engine-heading, .downloads { display: flex; align-items: center; flex-wrap: wrap; }

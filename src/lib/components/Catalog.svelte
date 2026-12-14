@@ -16,7 +16,7 @@
     <h3>{category === "models" ? "3D printable parts · STL" : "Gasket drawings · DXF"}</h3>
     <div class="tiles">
       {#each keys as key}
-        <a href={"#" + projectLinks[key]} aria-current={key === active ? "page" : undefined}
+        <a href={"/" + projectLinks[key]} aria-current={key === active ? "page" : undefined}
           on:click={(event) => {
             if (event.ctrlKey || event.metaKey || event.shiftKey) return;
             event.preventDefault();

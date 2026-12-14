@@ -51,7 +51,8 @@ export async function dashboard(request, response, store, localPreview) {
     const desktop = sum("desktop", key);
     return `<tr><th>${name(key)}</th><td>${visits}</td><td>${downloads}</td>
       <td>${rate(sum("converted", key), mobile + desktop)}</td>
-      <td>${mobile}</td><td>${desktop}</td><td>${sum("affiliate", key)}</td></tr>`;
+      <td>${mobile}</td><td>${desktop}</td><td>${sum("affiliate", key)}</td>
+      <td>${sum("facebook-visits", key)}</td><td>${sum("facebook-downloads", key)}</td></tr>`;
   });
   const breakdown = type => {
     const items = entries.sort((a,b) => b[1] - a[1]).flatMap(([id, count]) => {
@@ -80,9 +81,9 @@ export async function dashboard(request, response, store, localPreview) {
     ul{padding:0;margin:0}li{display:flex;justify-content:space-between;gap:10px;padding:6px 0}
     </style><header><h1>Crankin’ Cramer’s · Workshop activity</h1></header><main>
     <section><h2>Projects</h2><table><thead><tr><th>Project</th><th>Visits</th><th>Downloads</th>
-    <th>Conversion</th><th>Mobile</th><th>Desktop</th><th>Product clicks</th></tr></thead>
+    <th>Conversion</th><th>Mobile</th><th>Desktop</th><th>Product clicks</th><th>Facebook visits</th><th>Facebook downloads</th></tr></thead>
     <tbody>${rows.join("")}</tbody></table>
-    <p>Conversion is the share of measured project visits with at least one download action. Multiple files count once for conversion. Device and conversion tracking start with this update. Visits and downloads include earlier totals.</p></section>
+    <p>Conversion is the share of measured project visits with at least one download action. Multiple files count once for conversion. Facebook counts are a subset of the totals, starting when source tracking was added. They include recognized referrals and in-app visits. Switching browsers can lose that information. Downloads count requests.</p></section>
     <div class="groups"><section><h2>Workshop tour</h2>
     ${sum("start")} started · ${sum("complete")} finished · ${sum("exit")} exited early
     <p>Completion rate · ${rate(sum("complete"), sum("start"))}</p><h2>Early exits by stop</h2><ul>${breakdown("exit")}</ul></section>

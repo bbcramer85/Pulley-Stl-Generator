@@ -17,6 +17,7 @@
   export let unit;
   export let engine;
   export let labelSpec = null;
+  export let wrapSettings;
   export let onWrapPreviewChange = () => {};
   export let showDxfDimensions = false;
   export let statusText = "Ready to export.";
@@ -146,7 +147,7 @@
 
   {#if !tourActive}
     {#if project.labelSpec}
-      <WrapLabelPanel {projectKey} {unit} {canDownload} {project} {params} {engine} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
+      <WrapLabelPanel {projectKey} {unit} {canDownload} {project} {params} {engine} initial={wrapSettings} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
     {/if}
 
     {#if hardwareLinks}
@@ -168,6 +169,7 @@
         </ul>
       </section>
     {:else}
+      <h2 class="supplies-title">Supplies for {project.label}</h2>
       <AffiliateCards {params} {engine} {projectKey} exportType={project.exportType || "stl"} />
     {/if}
 
@@ -179,6 +181,7 @@
 </aside>
 
 <style>
+  .supplies-title { font-weight: 700; font-size: .95rem; }
   .hardware-links {
     display: grid;
     gap: 6px;

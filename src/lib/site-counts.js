@@ -1,6 +1,10 @@
 import { isCounterPage } from "./counter-pages.js";
 
 const pages = new Map();
+// Record a source category only. No referrer URL, click identifier or user agent is stored.
+const fromFacebook = typeof document !== "undefined" &&
+  (/^https?:\/\/(?:[\w-]+\.)*(?:facebook\.com|fb\.com|fb\.me)(?:\/|$)/i.test(document.referrer)
+    || /\b(?:FBAN|FBAV|FB_IAB)\b/i.test(navigator.userAgent));
 let batteryChoice;
 export function setBatteryChoice(params) {
   batteryChoice = params.batteryPreset + "-" + params.switchPosition;
@@ -37,6 +41,7 @@ async function updateCounts(pageKey, event) {
   if (!page) return;
   try {
     const headers = { "X-Counter-Event": "1" };
+    if (fromFacebook) headers["X-Workshop-Source"] = "facebook";
     if (event === "visit" && typeof window !== "undefined") {
       headers["X-Workshop-Device"] = window.matchMedia("(max-width: 900px), (pointer: coarse)").matches ? "mobile" : "desktop";
     }

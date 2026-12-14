@@ -236,8 +236,8 @@ export const miadyDryCellBattery = {
   ...dryCellBattery,
   label: "Vintage Dry Cell",
   previewTitle: "Sealed lead-acid enclosure",
-  filePrefix: "miady-12v-dry-cell",
-  stlName: "miady_12v_dry_cell",
+  filePrefix: "vintage-dry-cell",
+  stlName: "vintage_dry_cell",
   binaryStl: true,
   previewParts: miadyPreviewParts,
   defaults: {

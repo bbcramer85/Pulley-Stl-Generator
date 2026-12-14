@@ -16,13 +16,14 @@
   export let unit;
   export let onPreviewChange = () => {};
 
-  let design = "blank";
-  let paper = "letter";
+  export let initial;
+  let design = initial.design;
+  let paper = initial.paper;
   let scan;
   let busy = false;
   let message = "";
   let failed = false;
-  let showLabel = false;
+  let showLabel = initial.showLabel;
   let labelDownload = null;
   let destroyed = false;
 
@@ -30,7 +31,7 @@
   $: layout = spec ? labelPrintLayout(spec, paper, design, Boolean(scan)) : null;
   $: downloadSettings = { spec, design, paper, scan, projectKey, project, params, engine, unit };
   $: if (downloadSettings) clearLabelDownload();
-  $: onPreviewChange(showLabel ? { design, scan } : null);
+  $: onPreviewChange(showLabel ? { design, scan } : null, { design, paper, showLabel });
 
   function clearLabelDownload() {
     downloadPrompt?.reset();
@@ -141,6 +142,7 @@
   {#if selected.archive}
     {#key design}
       <div class="archive-scan">
+        {#if scan}<p class="hint">Uploaded artwork stays on this device. Choose it again if you open a copied link elsewhere.</p>{/if}
         <p class="hint">The built-in reproduction is ready to print. For the original artwork, <a href={selected.archive} target="_blank" rel="noopener noreferrer">download the TCI scan</a> for personal printing and choose it here. The image stays on this device.</p>
         <label for="wrapLabelScan">Optional archive image</label>
         <input id="wrapLabelScan" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" on:change={(event) => {

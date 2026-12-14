@@ -172,6 +172,13 @@ function searchCard(card, text, query, product) {
 }
 
 export function affiliateCardsFor(projectKey, exportType, params, engine) {
+  if (["straightCutGear", "bevelGear", "shaftSpacer"].includes(projectKey)) {
+    const size = Number((params.shaftDiameter ?? params.spacerBore).toFixed(4)) + " in";
+    return [
+      searchCard(primaryAffiliateByProject[projectKey], size + " bore bearings", size + " bore bearings", "Bearings"),
+      searchCard(secondaryAffiliateByProject[projectKey], size + " shaft stock", size + " diameter precision shaft stock", "Shaft stock"),
+    ];
+  }
   if (projectKey === "sprocket") {
     const preset = engine.sprocketChainPresets[params.sprocketChainKey];
     const size = preset.label;

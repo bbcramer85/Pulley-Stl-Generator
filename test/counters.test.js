@@ -162,3 +162,14 @@ test("storage failure returns unavailable without blocking the generator", async
   assert.equal((await post("sprocket/visit")).status, 503);
   assert.equal(await (await fetch(base)).text(), "generator");
 });
+
+test("Facebook source adds a subset without double-counting visits or downloads", async t => {
+  const store = createCounterStore(await temporaryStore(t));
+  await store.increment("sprocket", "visits", {source:"facebook", device:"mobile"});
+  await store.increment("sprocket", "downloads", {source:"facebook", first:true});
+  await store.increment("sprocket", "visits", {source:"other"});
+  const {activity, pages} = await store.snapshot();
+  assert.equal(activity["sprocket/facebook-visits/all"], 1);
+  assert.equal(activity["sprocket/facebook-downloads/all"], 1);
+  assert.deepEqual(pages.sprocket, {visits:2,downloads:1});
+});

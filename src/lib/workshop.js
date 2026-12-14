@@ -1,21 +1,7 @@
 import { writable } from "svelte/store";
 
 export const fineSteps = writable(false);
-export const projectLinks = {
-  flatBeltPulley: "flat-belt-pulley",
-  vBeltPulley: "v-belt-pulley",
-  sprocket: "sprocket",
-  straightCutGear: "straight-cut-gear",
-  bevelGear: "bevel-gear",
-  shaftSpacer: "shaft-spacer",
-  lineshaftHanger: "lineshaft-hanger",
-  speedReductionBracket: "speed-reduction-bracket",
-  miadyDryCellBattery: "vintage-dry-cell",
-  headGasket: "head-gasket",
-  roundIgnitorGasket: "round-ignitor-gasket",
-  squareIgnitorGasket: "square-ignitor-gasket",
-  dripOilerGasket: "drip-oiler-gasket",
-};
+export { projectLinks } from "./guides.js";
 
 export function readSettings(key) {
   try {
