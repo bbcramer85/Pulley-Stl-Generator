@@ -5,6 +5,7 @@
   import { isFieldActive } from "../state/control-utils.js";
 
   export let project;
+  export let children;
   export let projectKey;
   export let params;
   export let unit;
@@ -20,14 +21,17 @@
   export let onReset = () => {};
 
   $: isDxf = project.exportType === "dxf";
+  $: batteryFirst = projectKey === "miadyDryCellBattery";
   $: hardwareLinks = project.hardwareLinks?.(params);
 
 </script>
 
-<aside class="control-panel">
+{#snippet settingsHeading()}
   <div class="settings-heading"><h2>Part settings</h2><button type="button" on:click={onReset}>Reset</button></div>
   <p class={`status ${statusVariant}`.trim()} role="status">{statusText}</p>
-  <form class="controls" on:submit|preventDefault>
+{/snippet}
+
+{#snippet unitControls()}
     <fieldset>
       <legend class="sr-only">Units</legend>
       <div class="field">
@@ -62,7 +66,12 @@
         </label>
       {/if}
     </fieldset>
+{/snippet}
 
+<aside class="control-panel">
+  {#if !batteryFirst}{@render settingsHeading()}{/if}
+  <form class="controls" on:submit|preventDefault>
+    {#if !batteryFirst}{@render unitControls()}{/if}
     {#key projectKey}
       {#each project.controlGroups as group, index}
         <details class="setting-group" open={index === 0}>
@@ -109,12 +118,16 @@
             {/if}
           </div>
         </details>
+        {#if batteryFirst && index === 0}
+          {@render settingsHeading()}
+          {@render unitControls()}
+        {/if}
       {/each}
     {/key}
   </form>
 
   {#if project.labelSpec}
-    <WrapLabelPanel {projectKey} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
+    <WrapLabelPanel {projectKey} {unit} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
   {/if}
 
   {#if hardwareLinks}
@@ -142,7 +155,7 @@
   {#if project.buildGuideUrl}
     <p class="status"><a href={project.buildGuideUrl} target="_blank" rel="noopener"><u>Print and wiring guide</u></a></p>
   {/if}
-  <slot />
+  {@render children?.()}
 </aside>
 
 <style>

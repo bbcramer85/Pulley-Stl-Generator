@@ -89,7 +89,7 @@
   $: activeParams = tourPartParams ?? paramsByProject[projectKey];
   $: labelSpec = derived ? activeProject.labelSpec?.(derived) : null;
   $: engine.setUnit(unit);
-  $: metricRows = derived && unit ? activeProject.metrics(derived) : [];
+  $: metricRows = derived ? activeProject.metrics(derived, unit) : [];
   $: blockingWarnings = warnings.filter(isBlockingWarning);
   $: canDownload = Boolean(mesh) && blockingWarnings.length === 0 && !isExporting;
   $: statusVariant =

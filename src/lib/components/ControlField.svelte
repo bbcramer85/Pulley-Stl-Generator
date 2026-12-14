@@ -19,6 +19,7 @@
   $: bounds = field?.type === "number" || !field?.type ? inputBounds(field, unit, engine) : null;
   $: displayValue = formatControlValue(value, field, unit, engine);
   $: unitLabel = fieldUnitLabel(field, unit, engine);
+  $: hint = typeof field.hint === "function" ? field.hint(unit) : field.hint;
 
   function changeNumber(rawValue) {
     const nextValue = parseControlValue(rawValue, field, unit, engine, value);
@@ -40,7 +41,7 @@
   <div class="field-options">
     <span class="field-label" id={field.key + "Label"}>
       <span>{field.label}</span>
-      <span class="hint">{field.hint}</span>
+      <span class="hint">{hint}</span>
     </span>
     <div class="segmented" role="radiogroup" aria-labelledby={field.key + "Label"}>
       {#each field.options as optionValue}
@@ -61,7 +62,7 @@
   <div class="field" class:field-inactive={!active}>
     <label class="field-label" for={field.key}>
       <span>{field.label}</span>
-      <span class="hint">{field.hint}</span>
+      <span class="hint">{hint}</span>
     </label>
     <MeasurementInput id={field.key} label={field.label} value={displayValue} min={bounds.min} max={bounds.max}
       unit={unitLabel} disabled={!active} onValue={changeNumber} />
@@ -76,7 +77,7 @@
 >
   <span class="field-label">
     <span>{field.label}</span>
-    <span class="hint">{field.hint}</span>
+    <span class="hint">{hint}</span>
   </span>
 
   {#if field.type === "toggle"}

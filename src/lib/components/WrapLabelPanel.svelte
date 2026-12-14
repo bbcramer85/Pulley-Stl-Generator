@@ -2,10 +2,12 @@
   import { onDestroy } from "svelte";
   import { createDownload, releaseDownload, startDesktopDownload } from "../download.js";
   import { recordDownload } from "../site-counts.js";
+  import { formatMillimeters } from "../state/control-utils.js";
   import { labelDesigns, labelPrintLayout } from "../wrap-label-layout.js";
 
   export let spec = null;
   export let projectKey;
+  export let unit;
   export let onPreviewChange = () => {};
 
   let design = "blank";
@@ -107,11 +109,11 @@
   {/if}
   {#if layout}
     <p class="hint">
-      {spec.width.toFixed(1)} × {spec.height.toFixed(1)} mm.
+      {formatMillimeters(unit, spec.width, spec.height)}.
       {#if paper === "letter"}
         {layout.tiles.length} US Letter {layout.tiles.length === 1 ? "sheet" : "sheets"}, landscape.
       {:else}
-        One {layout.pageWidth.toFixed(0)} × {layout.pageHeight.toFixed(0)} mm sheet.
+        One {formatMillimeters(unit, layout.pageWidth, layout.pageHeight)} sheet.
       {/if}
       Print at 100% / Actual Size.
     </p>

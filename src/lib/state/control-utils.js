@@ -5,6 +5,12 @@ const integerFields = new Set([
   "gasketSlotCount",
 ]);
 
+// The dry-cell geometry and paper layouts store their physical dimensions in mm.
+export function formatMillimeters(unit, ...dimensions) {
+  const numbers = dimensions.map(mm => unit === "in" ? (mm / 25.4).toFixed(3) : mm.toFixed(1));
+  return `${numbers.join(" × ")} ${unit}`;
+}
+
 export function isLengthField(field) {
   return field?.unit === undefined;
 }

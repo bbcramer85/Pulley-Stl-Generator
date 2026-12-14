@@ -1,4 +1,5 @@
 import { loadManifoldModule } from "./manifold-union.js";
+import { formatMillimeters } from "./state/control-utils.js";
 import { CatmullRomCurve3, Triangle, TubeGeometry, Vector3 } from "three";
 
 const MM_PER_INCH = 25.4;
@@ -249,7 +250,7 @@ export const miadyDryCellBattery = {
         {
           key: "switchPosition", type: "select", segmented: true, label: "Switch mounting hole",
           options: Object.keys(switchPositions), optionLabels: switchPositions,
-          hint: `${SWITCH_HOLE} mm bore and ${SWITCH_RECESS_DEPTH} mm recessed seat`,
+          hint: unit => `${formatMillimeters(unit, SWITCH_HOLE)} bore and ${formatMillimeters(unit, SWITCH_RECESS_DEPTH)} recessed seat`,
         },
       ],
     },
@@ -277,8 +278,8 @@ export const miadyDryCellBattery = {
       title: "Top terminals",
       fields: [
         length("postSpacing", "Post spacing", "Center to center", 27, 68, 0.5),
-        length("postHole", "Stud clearance hole", "The pictured 6 mm threaded stud uses a 6.6 mm hole", 4.2, 10.5),
-        length("postCollar", "Insulating collar diameter", "Each locating seat adds 0.8 mm of diameter clearance", 15, 24),
+        length("postHole", "Stud clearance hole", unit => `The pictured M6 stud uses a ${formatMillimeters(unit, 6.6)} hole`, 4.2, 10.5),
+        length("postCollar", "Insulating collar diameter", unit => `Each locating seat adds ${formatMillimeters(unit, 0.8)} of diameter clearance`, 15, 24),
       ],
     },
   ],
@@ -456,24 +457,25 @@ function miadyLabelSpec(d) {
   };
 }
 
-function miadyMetrics(d) {
+function miadyMetrics(d, unit = "mm") {
+  const length = (...values) => formatMillimeters(unit, ...values);
   const { width: cutWidth, height: labelHeight, seamOverlap, switchCutout } = miadyLabelSpec(d);
   const sheet = LABEL_SHEETS.find(([, width, height]) =>
     width >= cutWidth + 2 * LABEL_MARGIN && height >= labelHeight + 2 * LABEL_MARGIN);
   return [
-    ["Rim diameter", `${(d.caseDiameter + BAND * 2).toFixed(1)} mm`],
-    ["Overall height", `${d.caseHeight.toFixed(1)} mm`],
-    ["Integral floor", `${d.floor.toFixed(1)} mm`],
-    ["Lid recess", `${d.lidRecess.toFixed(1)} mm`],
+    ["Rim diameter", length(d.caseDiameter + BAND * 2)],
+    ["Overall height", length(d.caseHeight)],
+    ["Integral floor", length(d.floor)],
+    ["Lid recess", length(d.lidRecess)],
     ["Rear vent angle", `${MIADY_VENT_SLOPE}° downward`],
-    ["Mounting pattern", `${d.mountX * 2} × ${d.mountY * 2} mm`],
-    ["Wrap label cut size", `${cutWidth.toFixed(1)} × ${labelHeight.toFixed(1)} mm (${(cutWidth / MM_PER_INCH).toFixed(2)} × ${(labelHeight / MM_PER_INCH).toFixed(2)} in)`],
+    ["Mounting pattern", length(d.mountX * 2, d.mountY * 2)],
+    ["Wrap label cut size", length(cutWidth, labelHeight)],
     ["Label paper", sheet ? `${sheet[0]} landscape, 100% scale` : "Roll or tiled sheets, 100% scale"],
-    ["Label seam overlap", `${seamOverlap} mm`],
+    ["Label seam overlap", length(seamOverlap)],
     ...(d.switchPosition !== "none" || d.part === "switchCoupon"
-      ? [["Switch head seat", `Ø${SWITCH_RECESS_DIAMETER} mm × ${SWITCH_RECESS_DEPTH} mm deep`]]
+      ? [["Switch head seat", `Ø${length(SWITCH_RECESS_DIAMETER)} × ${length(SWITCH_RECESS_DEPTH)} deep`]]
       : []),
-    ...(switchCutout ? [["Side switch label relief", `Ø${switchCutout.diameter} mm, centered ${switchCutout.x.toFixed(1)} mm from the left edge and ${switchCutout.top} mm below the top edge. Place the seam opposite the switch.`]] : []),
+    ...(switchCutout ? [["Side switch label relief", `Ø${length(switchCutout.diameter)}, centered ${length(switchCutout.x)} from the left edge and ${length(switchCutout.top)} below the top edge. Place the seam opposite the switch.`]] : []),
   ];
 }
 
