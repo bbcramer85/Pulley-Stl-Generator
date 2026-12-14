@@ -4,6 +4,7 @@
   import { driveSupplyAffiliateCards } from "../affiliates.js";
 
   export let mode = "speed";
+  export let phoneLayout = false;
   export let tourDriverDiameter = undefined;
 
   let n1 = 300;
@@ -11,7 +12,6 @@
   let targetMax = 60;
   let useDrive = true;
   let showAnimation = true;
-  let fitDrive = false;
   let driveDia = 24;
   let driveUnit = "in";
   let showBeltTrain = true;
@@ -62,16 +62,8 @@
   }
 
   function observePreview(node) {
-    let firstAppearance = true;
     const observer = new IntersectionObserver(([entry]) => {
       node.classList.toggle("preview-offscreen", !entry.isIntersecting);
-      if (entry.isIntersecting && firstAppearance) {
-        firstAppearance = false;
-        if (window.matchMedia("(max-width: 620px)").matches) {
-          // Start at the output pulley so the mixer or drive wheel is in view.
-          node.scrollLeft = node.scrollWidth - node.clientWidth;
-        }
-      }
     });
     observer.observe(node);
     return { destroy: () => observer.disconnect() };
@@ -252,9 +244,10 @@
     return ordered;
   }
 
-  function chainStageLayout(stages, startX, startY, endY, showMixer, enginePulleyRadius) {
+  function chainStageLayout(stages, startX, startY, endY, showMixer, enginePulleyRadius, compact) {
     let currentX = startX;
     let currentY = startY;
+    let previousRadius = 0;
 
     return stages.map((stage, index) => {
       const targetY = showMixer ? startY + ((endY - startY) * (index + 1)) / stages.length : startY;
@@ -263,7 +256,8 @@
       if (stage.type === "belt") {
         const driverRadius = index === 0 ? enginePulleyRadius : wheelRadius(stage.driver, maxSize, 58);
         const drivenRadius = wheelRadius(stage.driven, maxSize, 58);
-        const spacing = Math.max(95, Number(stage.spacing || 170));
+        const shaftRadius = index === 0 ? Math.max(60, driverRadius) : Math.max(previousRadius, driverRadius);
+        const spacing = compact ? Math.max(96, shaftRadius + drivenRadius + 16) : Math.max(95, Number(stage.spacing || 170));
         const drivenX = currentX + spacing;
         const labelY = Math.max(24, Math.min(currentY - driverRadius, targetY - drivenRadius) - 12);
         const layout = {
@@ -279,6 +273,7 @@
         };
         currentX = drivenX;
         currentY = targetY;
+        previousRadius = drivenRadius;
         return layout;
       }
 
@@ -300,8 +295,27 @@
       };
       currentX = drivenX;
       currentY = targetY;
+      previousRadius = drivenRadius;
       return layout;
     });
+  }
+
+  function driveViewBox(stages, width, height, { left = 0, x = 0, y = 0, scale = 1 } = {}) {
+    let right = width;
+    let top = 0;
+    let bottom = height;
+    for (const stage of stages) {
+      for (const side of ["driver", "driven"]) {
+        const cx = x + stage[side + "X"] * scale;
+        const cy = y + stage[side + "Y"] * scale;
+        const radius = stage[side + "Radius"] * scale + 5;
+        left = Math.min(left, cx - radius);
+        right = Math.max(right, cx + radius);
+        top = Math.min(top, cy - radius);
+        bottom = Math.max(bottom, cy + radius);
+      }
+    }
+    return `${left} ${top} ${right - left} ${bottom - top}`;
   }
 
   function tractorStageLayout(stages, startX, startY, endX, endY, enginePulleyRadius) {
@@ -595,13 +609,6 @@
   }
 </script>
 
-{#snippet mobilePreviewTools()}
-  <div class="mobile-preview-tools">
-    <span>{fitDrive ? "Whole drive" : "Swipe to explore"}</span>
-    <button type="button" on:click={() => { fitDrive = !fitDrive; }}>{fitDrive ? "Enlarge drive" : "Fit drive"}</button>
-  </div>
-{/snippet}
-
 {#if mode === "tractor"}
   {@const tractorStages = calc.orderedStages}
   {@const tractorShaftStart = 150}
@@ -620,7 +627,7 @@
   {@const tractorRearHubRadius = tractorRearRadius * 0.62}
   {@const tractorTreadWidth = Math.max(7, tractorRearRadius * 0.14)}
   {@const tractorTreadLength = Math.max(14, tractorRearRadius * 0.32)}
-  {@const tractorWheelLabelY = Math.min(292, rearAxleY + tractorRearRadius + 13)}
+  {@const tractorWheelLabelY = rearAxleY + tractorRearRadius + 16}
   {@const tractorEngineRpm = Number(n1)}
   {@const tractorLeaderMark = leaderLetters(tractorEngineRpm)}
   {@const tractorEngineShake = engineShakeLevel(tractorEngineRpm)}
@@ -770,13 +777,11 @@
             </div>
           </div>
 
-          {@render mobilePreviewTools()}
-          <div use:observePreview class:fit-drive={fitDrive} class="rpm-animation-stack rpm-sequence-view tractor-sequence">
+          <div use:observePreview class="rpm-animation-stack rpm-sequence-view tractor-sequence">
             <svg
               class="rpm-stage-svg tractor-svg tractor-page-svg"
-              style="--detail-width: 650px"
               class:drivetrain-blown={tractorEngineFailed}
-              viewBox="0 0 760 300"
+              viewBox={driveViewBox(tractorLayouts, 760, Math.max(300, tractorWheelLabelY + 8), { x: tractorOffsetX, y: tractorOffsetY, scale: tractorScale })}
               role="img"
               aria-label="Tractor drive wheel speed"
             >
@@ -1060,17 +1065,19 @@
           </div>
         </div>
 
-        {#if hasVisibleRenderLayer}{@render mobilePreviewTools()}{/if}
-        <div use:observePreview class:fit-drive={fitDrive} class="rpm-animation-stack rpm-sequence-view">
+        <div use:observePreview class="rpm-animation-stack rpm-sequence-view">
           {#if showAnimation && visibleRenderStages.length > 0}
             {@const shaftStart = 150}
             {@const shaftY = 118}
             {@const mixerY = showIceCreamDisplay ? shaftY - 30 : shaftY}
             {@const engineDriverDiameter = visibleRenderStages[0]?.type === "belt" ? visibleRenderStages[0].driver : calc.beltStages[0]?.driver ?? 5}
             {@const enginePulleyRadius = pulleyRadiusFromDiameter(engineDriverDiameter, 1.8, 8, 48)}
-            {@const chainLayouts = chainStageLayout(visibleRenderStages, shaftStart, shaftY, mixerY, showIceCreamDisplay, enginePulleyRadius)}
+            {@const chainLayouts = chainStageLayout(visibleRenderStages, shaftStart, shaftY, mixerY, showIceCreamDisplay, enginePulleyRadius, phoneLayout)}
             {@const chainDisplayEndX = chainLayouts[chainLayouts.length - 1].drivenX}
-            {@const beltChainWidth = Math.max(540, chainDisplayEndX + (showIceCreamDisplay ? 180 : 120))}
+            {@const lastStage = chainLayouts[chainLayouts.length - 1]}
+            {@const beltChainWidth = phoneLayout
+              ? chainDisplayEndX + Math.max(70, lastStage.drivenRadius + 8)
+              : Math.max(540, chainDisplayEndX + (showIceCreamDisplay ? 180 : 120))}
             {@const hasDisplayedBelts = chainLayouts.some((stage) => stage.type === "belt")}
             {@const hasDisplayedGears = chainLayouts.some((stage) => stage.type === "gear")}
             {@const engineRpm = Number(n1)}
@@ -1080,9 +1087,8 @@
             {@const engineSteam = steamLevel(engineRpm)}
             <svg
               class="rpm-stage-svg linked-belt-svg"
-              style={`--detail-width: ${beltChainWidth * 0.9}px`}
               class:drivetrain-blown={engineFailed}
-              viewBox={`0 0 ${beltChainWidth} 220`}
+              viewBox={driveViewBox(chainLayouts, beltChainWidth, 220, { left: engineFailed ? -80 : 0 })}
               role="img"
               aria-label="Linked belt stage drivetrain"
             >
@@ -1235,9 +1241,8 @@
             {@const emptyEngineSteam = steamLevel(emptyEngineRpm)}
             <svg
               class="rpm-stage-svg linked-belt-svg icecream-empty-drive-svg"
-              style="--detail-width: 684px"
               class:drivetrain-blown={emptyEngineFailed}
-              viewBox="0 0 760 220"
+              viewBox={emptyEngineFailed ? "-80 0 840 220" : "0 0 760 220"}
               role="img"
               aria-label="Engine and ice cream mixer are not connected"
             >

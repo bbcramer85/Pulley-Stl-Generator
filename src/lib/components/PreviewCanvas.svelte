@@ -17,8 +17,6 @@
   let renderQueued = false;
   let dragging = false;
   let dragMoved = false;
-  let lastX = 0;
-  let lastY = 0;
   let localView = view;
   let lastParentView = view;
   let webglRenderer = null;
@@ -27,12 +25,12 @@
   let wrapRequest = 0;
   let highlightedOpening = null;
   let selectingByKeyboard = false;
-  const drawingPointers = new Map();
+  const pointers = new Map();
   let drawingGesture;
   $: if (!mesh?.hitTargets?.includes(highlightedOpening)) highlightedOpening = null;
 
   $: previewMode = mesh?.kind === "dxf" ? "dxf" : "mesh";
-  $: canShowWrap = Boolean(mesh?.derived?.miady && ["assembly", "body"].includes(mesh.derived.part));
+  $: canShowWrap = Boolean(mesh?.derived?.miady && ["cutaway", "breakdown", "assembly", "body"].includes(mesh.derived.part));
   $: updateWrap(canShowWrap ? labelSpec : null, wrapSelection);
   $: showMeshOutline = !["lineshaftHanger", "speedReductionBracket"].includes(projectKey);
   $: if (!dragging && view !== lastParentView) {
@@ -53,7 +51,12 @@
     if (!window.ResizeObserver) return;
     const observer = new ResizeObserver(requestRender);
     observer.observe(element);
-    return { destroy: () => observer.disconnect() };
+    return { destroy() {
+      observer.disconnect();
+      pointers.clear();
+      dragging = false;
+      drawingGesture = null;
+    } };
   }
 
   async function updateWrap(spec, selection) {
@@ -100,8 +103,8 @@
     webglCanvas = null;
   }
 
-  function drawingContact() {
-    const [a, b = a] = drawingPointers.values();
+  function pointerContact() {
+    const [a, b = a] = pointers.values();
     return {
       clientX: (a.clientX + b.clientX) / 2,
       clientY: (a.clientY + b.clientY) / 2,
@@ -110,7 +113,7 @@
   }
 
   function beginDrawingGesture() {
-    const contact = drawingContact();
+    const contact = pointerContact();
     drawingGesture = {
       contact, zoom: view.zoom, mesh,
       anchor: canvasEventToDxfPoint(canvas, mesh, view, contact),
@@ -118,10 +121,10 @@
   }
 
   function moveDrawingGesture(event) {
-    drawingPointers.set(event.pointerId, event);
+    pointers.set(event.pointerId, event);
     const start = drawingGesture;
     if (!start?.anchor || start.mesh !== mesh) return;
-    const contact = drawingContact();
+    const contact = pointerContact();
     if (!dragMoved && Math.hypot(contact.clientX - start.contact.clientX, contact.clientY - start.contact.clientY) < 5) return;
     dragMoved = true;
     highlightedOpening = null;
@@ -142,26 +145,22 @@
   }
 
   function handlePointerDown(event) {
+    if (event.button !== 0 || pointers.size >= 2) return;
+    const first = pointers.size === 0;
+    pointers.set(event.pointerId, event);
+    canvas.setPointerCapture(event.pointerId);
     if (previewMode === "dxf") {
-      if (event.button !== 0 || drawingPointers.size >= 2) return;
-      dragMoved = drawingPointers.size > 0;
-      drawingPointers.set(event.pointerId, event);
-      canvas.setPointerCapture(event.pointerId);
+      dragMoved = !first;
       beginDrawingGesture();
       return;
     }
-    dragMoved = false;
-    if (previewMode !== "mesh") return;
     event.preventDefault();
     dragging = true;
-    localView = view;
-    lastX = event.clientX;
-    lastY = event.clientY;
-    canvas.setPointerCapture(event.pointerId);
+    if (first) localView = view;
   }
 
   function handlePointerMove(event) {
-    if (drawingPointers.has(event.pointerId)) {
+    if (previewMode === "dxf" && pointers.has(event.pointerId)) {
       moveDrawingGesture(event);
       return;
     }
@@ -169,53 +168,45 @@
       selectingByKeyboard = false;
       highlightedOpening = openingAt(event);
     }
-    if (!dragging) return;
+    const previous = pointers.get(event.pointerId);
+    if (!dragging || !previous) return;
     event.preventDefault();
-    const dx = event.clientX - lastX;
-    const dy = event.clientY - lastY;
-    if (Math.hypot(dx, dy) > 3) dragMoved = true;
-    lastX = event.clientX;
-    lastY = event.clientY;
-
-    localView = {
-      ...localView,
-      rotZ: localView.rotZ + dx * 0.01,
-      rotX: localView.rotX + dy * 0.008,
-    };
+    const previousSpan = pointers.size === 2 ? pointerContact().span : 0;
+    pointers.set(event.pointerId, event);
+    if (pointers.size === 2) {
+      if (previousSpan > 0) {
+        const zoom = localView.zoom * pointerContact().span / previousSpan;
+        localView = { ...localView, zoom: Math.min(5.5, Math.max(0.35, zoom)) };
+      }
+    } else {
+      localView = {
+        ...localView,
+        rotZ: localView.rotZ + (event.clientX - previous.clientX) * 0.01,
+        rotX: localView.rotX + (event.clientY - previous.clientY) * 0.008,
+      };
+    }
     requestRender();
   }
 
   function handlePointerUp(event) {
-    if (drawingPointers.delete(event.pointerId)) {
+    if (!pointers.delete(event.pointerId)) return;
+    if (previewMode === "dxf") {
       if (!dragMoved && projectKey === "headGasket" && drawingGesture?.mesh === mesh &&
           Math.hypot(event.clientX - drawingGesture.contact.clientX, event.clientY - drawingGesture.contact.clientY) < 5) {
         removeOpeningAt(event);
       }
-      if (drawingPointers.size) beginDrawingGesture();
+      if (pointers.size) beginDrawingGesture();
       else drawingGesture = null;
       return;
     }
-    if (!dragging) return;
-    event.preventDefault();
+    if (pointers.size) return;
     dragging = false;
-    if (canvas.hasPointerCapture(event.pointerId)) {
-      canvas.releasePointerCapture(event.pointerId);
-    }
-    if (dragMoved) {
-      onViewChange(localView);
-    }
+    onViewChange(localView);
   }
 
   function handlePointerCancel(event) {
-    if (drawingPointers.has(event.pointerId)) {
-      dragMoved = true;
-      handlePointerUp(event);
-      return;
-    }
-    if (canvas?.hasPointerCapture(event.pointerId)) {
-      canvas.releasePointerCapture(event.pointerId);
-    }
-    dragging = false;
+    dragMoved = true;
+    handlePointerUp(event);
   }
 
   function removeOpeningAt(event) {
@@ -290,7 +281,7 @@
     on:pointermove={handlePointerMove}
     on:pointerup={handlePointerUp}
     on:pointercancel={handlePointerCancel}
-    on:lostpointercapture={(event) => { if (drawingPointers.has(event.pointerId)) handlePointerCancel(event); }}
+    on:lostpointercapture={(event) => { if (pointers.has(event.pointerId)) handlePointerCancel(event); }}
     on:wheel={handleWheel}
     on:webglcontextrestored={requestRender}
     class:mesh-preview={previewMode === "mesh"}

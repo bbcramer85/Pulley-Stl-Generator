@@ -1,5 +1,5 @@
 import { loadManifoldModule } from "./manifold-union.js";
-import { Triangle, Vector3 } from "three";
+import { CatmullRomCurve3, Triangle, TubeGeometry, Vector3 } from "three";
 
 const MM_PER_INCH = 25.4;
 const SEGMENTS = 144;
@@ -82,7 +82,9 @@ const parts = {
 };
 
 const miadyPreviewParts = {
-  assembly: "Assembly / print layout",
+  assembly: "Assembled case",
+  cutaway: "Cutaway (battery installed)",
+  breakdown: "Assembly breakdown (lid off)",
   body: "Body with integral floor",
   lid: "Snap terminal lid",
 };
@@ -223,6 +225,7 @@ export const miadyDryCellBattery = {
   filePrefix: "miady-12v-dry-cell",
   stlName: "miady_12v_dry_cell",
   binaryStl: true,
+  previewParts: miadyPreviewParts,
   defaults: {
     part: "assembly",
     batteryPreset: miadyBatteryPreset,
@@ -249,13 +252,6 @@ export const miadyDryCellBattery = {
           hint: `${SWITCH_HOLE} mm bore and ${SWITCH_RECESS_DEPTH} mm recessed seat`,
         },
       ],
-    },
-    {
-      title: "Print",
-      fields: [{
-        key: "part", type: "select", label: "View and export", options: Object.keys(miadyPreviewParts), optionLabels: miadyPreviewParts,
-        hint: "Choose the body to inspect the battery clips and export it separately.",
-      }],
     },
     {
       title: "Case",
@@ -342,7 +338,7 @@ function validateDimensions(raw) {
 
 function dimensionsFor(raw, project, options, warnings) {
   const d = {
-    part: Object.hasOwn(options, raw.part) ? raw.part : "assembly",
+    part: Object.hasOwn(options, raw.part) ? raw.part : project.defaults.part,
     lidRecess: TOP_RECESS,
   };
   for (const { fields } of project.controlGroups) {
@@ -393,7 +389,7 @@ function validateMiadyDimensions(raw) {
   }
   const overStrap = Math.abs(d.mountX - strapX) < strapClearance && d.mountY - MIADY_MOUNT_DIAMETER / 2 < d.seatY + 6;
   d.mountDepth = Math.min(MIADY_MOUNT_DEPTH, d.floor - (overStrap ? 1 : 0));
-  if (["assembly", "body"].includes(d.part)) {
+  if (["cutaway", "breakdown", "assembly", "body"].includes(d.part)) {
     const batteryCorner = Math.hypot(d.seatX, d.seatY);
     const locatorCorner = Math.hypot(d.seatX + 3, d.seatY + 3);
     if (batteryCorner + 0.7 > d.inside || locatorCorner > d.inside - 0.1) {
@@ -424,7 +420,7 @@ function heightBelowGuides(d) {
 }
 
 function validateTerminalFit(d, warnings) {
-  if (["assembly", "guide", "lid"].includes(d.part)) {
+  if (["cutaway", "breakdown", "assembly", "guide", "lid"].includes(d.part)) {
     const guideOverlaps = !d.miady &&
       Math.hypot(d.postSpacing / 2, Math.abs(TERMINAL_Y) + 3) + d.wireBore / 2 + 2.4 > d.inside - TOP_STOP;
     const hardwareRadius = d.miady ? d.postCollar / 2 + 0.4 : 8;
@@ -924,23 +920,137 @@ export async function generateDryCellBatteryMesh(d, module) {
     return subtract(blank, miadyTerminalCuts(1));
   }
 
+  const batteryTabX = d.packWidth / 2 - 11;
+  const batteryTabY = d.packDepth / 2 - 10;
+
+  function installedBatteryPreview() {
+    // The pack envelope follows the selected dimensions; the terminals are illustrative.
+    const x = -d.packWidth / 2;
+    const y = -d.packDepth / 2;
+    const shoulder = d.packLength - d.terminalRise;
+    const pack = roundedBlock(x, y, d.batteryZ, d.packWidth, d.packDepth, shoulder - 3, 2);
+    const coverZ = d.batteryZ + shoulder - 3;
+    const cover = roundedBlock(x, y, coverZ, d.packWidth, d.packDepth, 3, 2);
+    const parts = { battery: solidTriangles(pack), batteryCover: solidTriangles(cover) };
+    if (d.terminalRise > 0) {
+      const tabZ = coverZ + 3;
+      const footHeight = Math.min(1.5, d.terminalRise / 2);
+      for (const [name, side] of [["positive", 1], ["negative", -1]]) {
+        const tabX = side * batteryTabX;
+        const tabY = batteryTabY;
+        parts[name] = solidTriangles(block(tabX - 5, tabY - 4, tabZ, 10, 8, footHeight));
+        parts[name + "Tab"] = solidTriangles(block(tabX - 3, tabY - 0.5, tabZ + footHeight, 6, 1, d.terminalRise - footHeight));
+      }
+    }
+    return parts;
+  }
+
+  function installedHardwarePreview(lidZ) {
+    const parts = {};
+    const colors = {};
+    const brass = 0xc59a55;
+    const steel = 0xbac2c4;
+    const red = 0xb74435;
+    const black = 0x252b32;
+    const add = (name, solid, color) => {
+      parts[name] = solidTriangles(solid);
+      colors[name] = color;
+    };
+    const wire = (name, color, points) => {
+      const curve = new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z)));
+      const tube = new TubeGeometry(curve, points.length * 5, 1.4, 10, false);
+      parts[name] = trianglesFromMillimeters(tube.attributes.position.array, tube.index.array, 3);
+      colors[name] = color;
+      tube.dispose();
+    };
+    const postLugZ = lidZ - DECK - 6;
+    for (const [name, polarity] of [["positive", 1], ["negative", -1]]) {
+      const x = polarity * d.postSpacing / 2;
+      const collar = d.postCollar / 2;
+      add(name + "Post", union([
+        cylinder(x, TERMINAL_Y, postLugZ - 1, lidZ + 15 - postLugZ, Math.min(3, d.postHole / 2)),
+        cylinder(x, TERMINAL_Y, lidZ + 3, 3, collar * 0.66),
+        cylinder(x, TERMINAL_Y, postLugZ, 3, 5, 5, 6),
+      ]), brass);
+      add(name + "Knob", union([
+        cylinder(x, TERMINAL_Y, lidZ - 0.7, 4, collar),
+        cylinder(x, TERMINAL_Y, lidZ + 6, 7, collar * 0.82, collar * 0.72, 20),
+      ]), polarity > 0 ? red : black);
+    }
+
+    // Switch parts and wire endpoints use the same local mounting axis.
+    const side = d.switchPosition === "side";
+    const faceX = d.radius + SWITCH_SIDE_PAD_PROJECTION;
+    const sideZ = d.caseHeight - SWITCH_SIDE_OFFSET;
+    const switchPoint = (x, y, z) => side ? [faceX + z, y, sideZ - x] : [x, SWITCH_TOP_Y + y, lidZ + z];
+    const mount = (solid) => side
+      ? translate(keep(solid.rotate([0, 90, 0])), faceX, 0, sideZ)
+      : translate(solid, 0, SWITCH_TOP_Y, lidZ);
+    if (d.switchPosition !== "none") {
+      add("switchBarrel", mount(cylinder(0, 0, -17, 17, SWITCH_HOLE / 2 - 0.3)), black);
+      add("switchBezel", mount(cylinder(0, 0, -SWITCH_RECESS_DEPTH, 2.6, SWITCH_RECESS_DIAMETER / 2 - 0.2)), steel);
+      add("switchButton", mount(cylinder(0, 0, 1.7, 1.6, 5.7)), black);
+      add("switchContacts", mount(union([-1, 1].map(sign => block(sign * 3 - 0.7, -1.7, -21, 1.4, 3.4, 5)))), brass);
+    }
+
+    const packZ = d.packFace;
+    const fuseZ = packZ + 5;
+    const fuseTop = fuseZ + 10;
+    add("inlineFuseHolder", roundedBlock(batteryTabX - 3.6, batteryTabY - 3, fuseZ, 7.2, 6, fuseTop - fuseZ, 1.2), 0x925b34);
+    wire("fuseInput", red, [[batteryTabX, batteryTabY, packZ], [batteryTabX, batteryTabY, fuseZ]]);
+    const negativePost = [-d.postSpacing / 2, TERMINAL_Y, postLugZ];
+    const positivePost = [d.postSpacing / 2, TERMINAL_Y, postLugZ];
+    const leadHeight = packZ + (postLugZ - packZ) * 0.48;
+    wire("negativeLead", black, [
+      [-batteryTabX, batteryTabY, packZ], [-batteryTabX, batteryTabY, packZ + 5],
+      [-batteryTabX + 3, batteryTabY - 4, leadHeight], [negativePost[0], TERMINAL_Y + 4, postLugZ - 5], negativePost,
+    ]);
+    const positiveTarget = d.switchPosition === "none" ? positivePost : switchPoint(3, 0, -20);
+    const approach = d.switchPosition === "none" ? [positivePost[0], TERMINAL_Y + 4, postLugZ - 5] : switchPoint(3, 0, -25);
+    wire("positiveLead", red, [
+      [batteryTabX, batteryTabY, fuseTop], [batteryTabX - 2, batteryTabY, fuseTop + 3],
+      approach, positiveTarget,
+    ]);
+    if (d.switchPosition !== "none") {
+      wire("switchedLead", red, [
+        switchPoint(-3, 0, -20), switchPoint(-3, 0, -26),
+        [positivePost[0] + 5, TERMINAL_Y + 3, postLugZ - 9], positivePost,
+      ]);
+    }
+    return { parts, colors };
+  }
+
   try {
-    if (d.miady && d.part === "assembly") {
+    if (d.miady && ["cutaway", "breakdown", "assembly"].includes(d.part)) {
       const can = miadyBody();
       const cap = lid();
-      const lidZ = d.caseHeight - d.lidRecess;
-      const capInBody = translate(keep(cap.rotate([0, 180, 0])), 0, 0, lidZ);
-      const layoutLid = translate(cap, d.caseDiameter + 7, 0, 0);
-      const previewParts = {
-        body: solidTriangles(can),
-        lid: solidTriangles(capInBody),
-      };
+      const layoutLid = solidTriangles(translate(cap, d.caseDiameter + 7, 0, 0));
+      const body = solidTriangles(can);
+      const exportTriangles = [...body, ...layoutLid];
+      let previewParts = { body, lid: layoutLid };
+      let previewColors;
+      if (d.part !== "breakdown") {
+        const lidZ = d.caseHeight - d.lidRecess;
+        const installedLid = translate(keep(cap.rotate([0, 180, 0])), 0, 0, lidZ);
+        if (d.part === "cutaway") {
+          const rearHalf = (solid, edgeY = 0) => solidTriangles(keep(solid.trimByPlane([0, -1, 0], -edgeY)));
+          const lidEdge = d.switchPosition === "top" ? SWITCH_TOP_Y + SWITCH_RECESS_DIAMETER / 2 + 2 : 0;
+          previewParts = { body: rearHalf(can), lid: rearHalf(installedLid, lidEdge) };
+        } else {
+          previewParts.lid = solidTriangles(installedLid);
+        }
+        const hardware = installedHardwarePreview(lidZ);
+        Object.assign(previewParts, installedBatteryPreview(), hardware.parts);
+        previewColors = { body: 0x8ec0a9, lid: 0xaccdb7, battery: 0x3a4248, batteryCover: 0x22292e,
+          positive: 0xb44839, negative: 0x24292c, positiveTab: 0xc1c5c5, negativeTab: 0xc1c5c5, ...hardware.colors };
+      }
       return {
-        triangles: Object.values(previewParts).flat(),
-        exportTriangles: [...previewParts.body, ...solidTriangles(layoutLid)],
+        triangles: d.part === "breakdown" ? exportTriangles : Object.values(previewParts).flat(),
+        exportTriangles,
         fileSuffix: d.switchPosition === "none" ? "print-layout" : `${d.switchPosition}-switch-print-layout`,
         derived: d,
         previewParts,
+        previewColors,
       };
     }
     if (d.part === "assembly") {
@@ -1013,6 +1123,10 @@ function routeSamples(route) {
 
 function solidTriangles(solid) {
   const { vertProperties, triVerts, numProp } = solid.getMesh();
+  return trianglesFromMillimeters(vertProperties, triVerts, numProp);
+}
+
+function trianglesFromMillimeters(vertProperties, triVerts, numProp) {
   if (!triVerts.length) throw new Error("The battery part has no solid geometry.");
   const vertices = [];
   for (let index = 0; index < vertProperties.length; index += numProp) {

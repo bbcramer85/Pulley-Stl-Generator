@@ -3,6 +3,7 @@ import * as THREE from "three";
 const MAX_PIXEL_RATIO = 1.6;
 const MODEL_PADDING = 1.18;
 const MM_PER_INCH = 25.4;
+const MODEL_COLOR = 0x8ec0a9;
 
 export class MeshPreviewRenderer {
   constructor(canvas, options = {}) {
@@ -36,7 +37,7 @@ export class MeshPreviewRenderer {
     this.modelCenter = new THREE.Vector3();
 
     this.material = new THREE.MeshStandardMaterial({
-      color: 0x8ec0a9,
+      color: MODEL_COLOR,
       roughness: 0.72,
       metalness: 0.08,
       flatShading: true,
@@ -83,6 +84,12 @@ export class MeshPreviewRenderer {
 
     const meshGeometry = geometryFromMesh(mesh);
     this.geometry = meshGeometry.geometry;
+    const tinted = this.geometry.hasAttribute("color");
+    if (this.material.vertexColors !== tinted) {
+      this.material.vertexColors = tinted;
+      this.material.color.setHex(tinted ? 0xffffff : MODEL_COLOR);
+      this.material.needsUpdate = true;
+    }
     this.modelCenter = meshGeometry.center;
     this.geometry.computeBoundingBox();
 
@@ -138,7 +145,14 @@ export class MeshPreviewRenderer {
     const height = spec.height / MM_PER_INCH;
     // The paper seam is opposite the side switch, or at the back of the case.
     const seam = spec.switchCutout ? 1.5 * Math.PI : Math.PI;
-    const geometry = new THREE.CylinderGeometry(radius, radius, height, 288, 1, true, seam);
+    const cutaway = this.mesh.derived?.part === "cutaway";
+    const start = cutaway ? 1.5 * Math.PI : seam;
+    const geometry = new THREE.CylinderGeometry(radius, radius, height, cutaway ? 144 : 288, 1, true, start, cutaway ? Math.PI : 2 * Math.PI);
+    if (cutaway) {
+      const uv = geometry.getAttribute("uv");
+      const startU = (start - seam) / (2 * Math.PI);
+      for (let i = 0; i < uv.count; i++) uv.setX(i, startU + uv.getX(i) / 2);
+    }
     geometry.rotateX(Math.PI / 2);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -265,6 +279,15 @@ function geometryFromMesh(mesh) {
   const positionAttribute = new THREE.BufferAttribute(positions, 3);
   geometry.setAttribute("position", positionAttribute);
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  if (mesh.previewColors) {
+    const colors = new Float32Array(positions.length);
+    let index = 0;
+    for (const [part, triangles] of Object.entries(mesh.previewParts)) {
+      const color = new THREE.Color(mesh.previewColors[part] ?? MODEL_COLOR);
+      for (let i = 0; i < triangles.length * 3; i++, index += 3) color.toArray(colors, index);
+    }
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  }
   geometry.computeBoundingBox();
   const center = new THREE.Vector3();
   geometry.boundingBox.getCenter(center);

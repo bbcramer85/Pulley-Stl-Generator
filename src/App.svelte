@@ -84,7 +84,8 @@
   };
 
   $: activeProject = projectConfigs[projectKey];
-  $: phoneGasket = viewportWidth <= 620 && activeProject.exportType === "dxf";
+  $: phoneLayout = viewportWidth <= 620;
+  $: previewTitle = activeProject.exportType === "dxf" ? "Drawing preview" : "Model preview";
   $: activeParams = tourPartParams ?? paramsByProject[projectKey];
   $: labelSpec = derived ? activeProject.labelSpec?.(derived) : null;
   $: engine.setUnit(unit);
@@ -190,6 +191,12 @@
 
   function defaultPreviewViewFor(key = projectKey) {
     const preset = projectPreviewViews[key] || defaultMeshView;
+    if (key === "miadyDryCellBattery" && paramsByProject[key].part === "cutaway") {
+      return { ...preset, rotX: -1.25, rotZ: Math.PI - 0.22 };
+    }
+    if (key === "miadyDryCellBattery" && paramsByProject[key].part === "breakdown") {
+      return { ...preset, rotX: -0.34, rotZ: -0.15 };
+    }
     if (key === "miadyDryCellBattery" && paramsByProject[key].switchPosition === "side") {
       return { ...preset, rotZ: preset.rotZ - Math.PI / 2 };
     }
@@ -231,6 +238,9 @@
       ...paramsByProject,
       [projectKey]: nextParams,
     };
+    if (activeProject.previewParts && (fieldKey === "part" || (fieldKey === "switchPosition" && nextParams.part === "assembly"))) {
+      applyDefaultPreviewView(projectKey);
+    }
     rebuild(nextParams);
     fitDxfPreviewAfterLayout(activeProject);
   }
@@ -532,8 +542,8 @@
     <CreatorCard />
   </header>
 
-  <div class="workbar" class:show-start-cue={startCue}>
-    {#if designing && !phoneGasket}
+  <div class="workbar" class:show-start-cue={startCue && !phoneLayout}>
+    {#if designing && !phoneLayout}
       {@render partSelection()}
     {:else if calculating}
       <label class="tool-picker">Calculate a drive
@@ -551,12 +561,12 @@
         {tourStep >= 0 ? "End tour" : tourSeen ? "Replay tour" : "Take a quick tour"}
       </button>
     </nav>
-    {#if designing && !phoneGasket}
+    {#if designing && !phoneLayout}
       {@render partDownloadAction()}
     {/if}
   </div>
   {#if designing}
-    <div class="app-shell" class:dxf-workspace={activeProject.exportType === "dxf"}>
+    <div class="app-shell" class:dxf-workspace={activeProject.exportType === "dxf"} class:stacked-designer={phoneLayout || activeProject.exportType === "dxf"}>
       <ControlPanel
         project={activeProject}
         {projectKey}
@@ -579,13 +589,13 @@
         {@render partDownloadAction()}
       </ControlPanel>
 
-      <section class="preview-panel" aria-label={phoneGasket ? "Drawing preview" : undefined}>
-        <div class="model-toolbar">
-          {#if phoneGasket}
+      <section class="preview-panel" aria-label={phoneLayout ? previewTitle : undefined}>
+        <div class="model-toolbar" class:show-start-cue={startCue && phoneLayout}>
+          {#if phoneLayout}
             {@render partSelection()}
             {@render partDownloadAction()}
           {:else}
-            <h2>{activeProject.exportType === "dxf" ? "Drawing preview" : "Model preview"}</h2>
+            <h2>{previewTitle}</h2>
             <div class="model-views">
               {#if activeProject.exportType !== "dxf"}
                 <button on:click={() => view = { ...view, rotX: 0, rotZ: 0 }}>Top</button>
@@ -596,8 +606,23 @@
               <button aria-label="Zoom in" on:click={() => setPreviewZoom(view.zoom * 1.18)}>+</button>
             </div>
           {/if}
+          {#if activeProject.previewParts}
+            <div class="battery-view-picker">
+              <label for="battery-view">View and export</label>
+              <select id="battery-view" value={activeParams.part} on:change={(event) => handleFieldChange("part", event.currentTarget.value)}>
+                {#each Object.entries(activeProject.previewParts) as [part, label]}
+                  <option value={part}>{label}</option>
+                {/each}
+              </select>
+              <button type="button" class="battery-inside" on:click={() => handleFieldChange("part", activeParams.part === "cutaway" ? "assembly" : "cutaway")}>
+                {activeParams.part === "cutaway" ? "Show assembled" : "See inside"}
+              </button>
+            </div>
+          {/if}
           {#if activeProject.exportType === "dxf"}
             <p class="drawing-touch-hint">Pinch to zoom. Drag to explore.</p>
+          {:else if phoneLayout}
+            <p class="drawing-touch-hint">Pinch to zoom. Drag to rotate.</p>
           {/if}
           {#if projectKey === "headGasket"}
             <div class="gasket-edit-guide">
@@ -627,7 +652,7 @@
   {/if}
 
   <div class="calculator-shell" hidden={workspace !== "speed"}>
-    {#if speedOpened}<SpeedCalculatorPage mode="speed" tourDriverDiameter={tourStops[tourStep]?.workspace === "speed" ? tourDiameter : undefined} />{/if}
+    {#if speedOpened}<SpeedCalculatorPage mode="speed" {phoneLayout} tourDriverDiameter={tourStops[tourStep]?.workspace === "speed" ? tourDiameter : undefined} />{/if}
   </div>
 
   <div class="calculator-shell" hidden={workspace !== "tractor"}>
