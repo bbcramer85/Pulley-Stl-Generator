@@ -241,7 +241,7 @@ export const miadyDryCellBattery = {
   binaryStl: true,
   previewParts: miadyPreviewParts,
   defaults: {
-    part: "assembly",
+    part: "cutaway",
     batteryPreset: miadyBatteryPreset,
     switchPosition: "none",
     ...slaPresetDimensions(miadyBatteryPreset),

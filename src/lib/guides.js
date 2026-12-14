@@ -16,8 +16,8 @@ export const projectLinks = {
 
 const steps = {
   miadyDryCellBattery: [
-    ["Choose a battery", "Select a size and switch location. For Custom, enter dimensions under Upright battery."],
-    ["Check the fit", "Use Cutaway to see how the catches hold the battery. The battery, posts and switch are sold separately."],
+    ["Check the fit", "The cutaway shows how the catches hold the battery. Select a battery size and switch location. For Custom, enter dimensions under Upright battery."],
+    ["Choose a label", "Switch to the assembled view to see Field Ignitor. Choose another design, Blank wrap for a printable template or No label for the bare case."],
   ],
   flatBeltPulley: [
     ["Size the rim", "Enter the pulley diameter and overall width. Pulley crown sets how much the belt face rises at the center."],
@@ -137,11 +137,11 @@ export function instructions(key, mobile) {
     ["Inspect the parts", "Use the cutaway to see inside and the exploded view to see where each part fits."],
     ["Get the files", "Choose Download all parts + instructions for the ZIP or Assembly instructions for the PDF."],
   ];
-  const format = key.endsWith("Gasket") ? "DXF" : "STL";
+  const format = key === "miadyDryCellBattery" ? "ZIP" : key.endsWith("Gasket") ? "DXF" : "STL";
   const save = mobile === true ? `Tap Download ${format}, then Save ${format}.`
     : `Click Download ${format}.` + (mobile === false ? "" : ` On a phone, tap Save ${format} when ready.`);
   return [...steps[key], key === "miadyDryCellBattery"
-    ? ["Save your files", save + " The complete project ZIP includes the body, lid, label and instructions."]
+    ? ["Save your files", save + " Unzip the STL and label PDF. Print the label at actual size. With No label selected, use Download STL. The complete project ZIP includes separate body and lid files plus instructions."]
     : [format === "DXF" ? "Save the drawing" : "Save the print file", save]];
 }
 

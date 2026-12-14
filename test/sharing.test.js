@@ -47,6 +47,20 @@ test("a link carries dimensions, units, battery view and built-in artwork, never
   const state = readDesign(key, data);
   assert.ok(!JSON.stringify(state).includes("private"));
   assert.deepEqual(restoreDesign(key, project, state), { params, unit: "mm", wrap, deleted: [], dimensions: false });
+  state.wrap.scan = "not a local file";
+  state.wrap.spec = { width: 1 };
+  assert.deepEqual(restoreDesign(key, project, state).wrap, wrap);
+});
+
+test("new dry-cell links keep cutaway and No label while old links open assembled", () => {
+  const key = "miadyDryCellBattery";
+  const config = { ...project, defaults: { ...project.defaults, part: "cutaway" } };
+  const wrap = { design: "none", paper: "letter", showLabel: false };
+  const state = partState(key, config, config.defaults, "in", [], false, wrap);
+  const restored = restoreDesign(key, config, state);
+  assert.equal(restored.params.part, "cutaway");
+  assert.deepEqual(restored.wrap, wrap);
+  assert.equal(restoreDesign(key, config, { unit: "in", changes: {} }).params.part, "assembly");
 });
 
 test("invalid links do not inject unknown fields or out-of-range geometry", () => {

@@ -2727,18 +2727,28 @@ label.field-label { pointer-events: auto; }
   font-size: .8rem; font-weight: 650;
 }
 .battery-view-picker select {
-  flex: 1; min-width: 0; max-width: 20rem; padding: 6px 8px;
+  flex: 1; min-width: 0; max-width: 18rem; min-height: 36px; padding: 6px 8px;
   border: 1px solid var(--line-strong); border-radius: 6px; background: white;
+  text-overflow: ellipsis;
 }
 .battery-inside {
   min-height: 36px; padding: 5px 10px; border: 1px solid var(--teal-dark);
   border-radius: 6px; color: var(--teal-dark); background: #eaf4ef;
   font-weight: 700; cursor: pointer;
 }
-@media (max-width: 620px) {
-  .battery-view-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; }
-  .battery-view-picker label { grid-column: 1 / -1; }
-  .battery-view-picker select { width: 100%; max-width: none; min-height: 36px; }
+@media (max-width: 1110px) {
+  .battery-view-picker {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+    gap: 3px 6px;
+  }
+  .battery-view-picker label { grid-row: 1; }
+  .battery-view-picker select, .battery-inside { grid-row: 2; }
+  .battery-view-picker select { width: 100%; max-width: none; padding-inline: 5px; }
+}
+@media (max-width: 380px) {
+  .battery-view-picker { font-size: .74rem; column-gap: 4px; }
+  .battery-view-picker select { padding-inline: 2px; }
+  .battery-inside { padding-inline: 5px; }
 }
 .gasket-edit-guide {
   flex: 1 0 100%; display: flex; align-items: center; gap: 8px;

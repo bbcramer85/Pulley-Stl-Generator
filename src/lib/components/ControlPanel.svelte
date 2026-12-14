@@ -138,7 +138,16 @@
           </div>
         </details>
         {#if index === 0}
-          {#if batteryFirst}{@render settingsHeading()}{/if}
+          {#if batteryFirst}
+            {#if wrapSettings.design !== "none"}
+              <label class="label-preview-toggle">
+                <input type="checkbox" checked={wrapSettings.showLabel}
+                  on:change={event => onWrapPreviewChange({showLabel: event.currentTarget.checked})} />
+                Show label on case
+              </label>
+            {/if}
+            {@render settingsHeading()}
+          {/if}
           {@render unitControls()}
         {/if}
       {/each}
@@ -147,7 +156,7 @@
 
   {#if !tourActive}
     {#if project.labelSpec}
-      <WrapLabelPanel {projectKey} {unit} {canDownload} {project} {params} {engine} initial={wrapSettings} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
+      <WrapLabelPanel {projectKey} {unit} {canDownload} {project} {params} {engine} settings={wrapSettings} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
     {/if}
 
     {#if hardwareLinks}
@@ -181,6 +190,18 @@
 </aside>
 
 <style>
+  .label-preview-toggle {
+    padding-block: 10px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: .85rem;
+    font-weight: 700;
+    min-height: 32px;
+  }
+  .label-preview-toggle input { accent-color: var(--teal); }
+
   .supplies-title { font-weight: 700; font-size: .95rem; }
   .hardware-links {
     display: grid;

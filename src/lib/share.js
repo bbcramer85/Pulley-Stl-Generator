@@ -25,6 +25,8 @@ export function partState(key, project, params, unit, deleted, dimensions, wrap)
   if (key === "headGasket" && deleted.length) state.deleted = deleted;
   if (project.exportType === "dxf" && dimensions) state.dimensions = true;
   if (key === "miadyDryCellBattery" && wrap) {
+    // Older links omitted the assembled view. Keep new links explicit across default changes.
+    changes.part = params.part;
     const { design, paper, showLabel } = wrap;
     state.wrap = { design, paper, showLabel };
   }
@@ -35,6 +37,7 @@ export function restoreDesign(key, project, state) {
   if (!state || !["in","mm"].includes(state.unit) || !state.changes ||
       typeof state.changes !== "object" || Array.isArray(state.changes)) return null;
   const params = structuredClone(project.defaults);
+  if (key === "miadyDryCellBattery" && !Object.hasOwn(state.changes, "part")) params.part = "assembly";
   const fields = project.controlGroups.flatMap(group => group.fields);
   for (const [name, value] of Object.entries(state.changes)) {
     if (!Object.hasOwn(params, name)) return null;
@@ -61,7 +64,8 @@ export function restoreDesign(key, project, state) {
       !Object.hasOwn(labelDesigns, wrap.design) || !["letter", "single"].includes(wrap.paper) ||
       typeof wrap.showLabel !== "boolean")) return null;
   return { params, unit: state.unit, deleted: deleted.map(({type,index}) => ({type,index})),
-    dimensions: state.dimensions === true, wrap };
+    dimensions: state.dimensions === true,
+    wrap: wrap && { design: wrap.design, paper: wrap.paper, showLabel: wrap.showLabel } };
 }
 
 export function validDrive(s) {

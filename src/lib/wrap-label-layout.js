@@ -1,6 +1,7 @@
 const archive = "https://www.telephonecollectors.info/index.php/browse/printable-documents/battery-labels/";
 
 export const labelDesigns = {
+  none: { name: "No label" },
   blank: { name: "Blank wrap" },
   "field-ignitor": { name: "Field Ignitor", artworkPage: 0 },
   "workshop-cell": { name: "Workshop Cell", artworkPage: 3 },

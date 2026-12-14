@@ -4,6 +4,7 @@
   import Catalog from "./lib/components/Catalog.svelte";
   import PartGuide from "./lib/components/PartGuide.svelte";
   import { pageKeyFromSlug, toolLinks } from "./lib/guides.js";
+  import { labelDesigns } from "./lib/wrap-label-layout.js";
   import { sharePath, partState, restoreDesign, readDesign, updateAddress, copyAddress } from "./lib/share.js";
   import { readSettings, saveSettings, restorePart, track } from "./lib/workshop.js";
   import ControlPanel from "./lib/components/ControlPanel.svelte";
@@ -32,6 +33,9 @@
     zoom: 1,
   };
   const batteryKey = "miadyDryCellBattery";
+  // Start inside the case even if the last session ended on a single part.
+  // An explicit design link still restores the view selected by its author.
+  initialParams[batteryKey].part = projectConfigs[batteryKey].defaults.part;
   const historyByProject = {};
   let undoStack = [];
   let lastEdit;
@@ -54,7 +58,10 @@
   const productAnchors = {};
   let hoveredProduct = null;
 
-  let wrapSettings = { design: "blank", paper: "letter", showLabel: false };
+  const defaultWrap = { design: "field-ignitor", paper: "letter", showLabel: true };
+  const shortViews = { assembly: "Assembled", body: "Body", lid: "Lid" };
+  const shortWraps = { "blue-bell": "Blue Bell", "columbia-ignitor": "Columbia", "workshop-cell": "Workshop" };
+  let wrapSettings = defaultWrap;
   let shareError = "";
   let linkedDrive = {};
 
@@ -91,7 +98,7 @@
   function checkpoint(key, typing = false) {
     const now = Date.now();
     if (!typing || lastEdit?.key !== key || now - lastEdit.time > 900) {
-      undoStack = [...undoStack.slice(-19), { params: paramsByProject[projectKey], deletedFeatures, unit }];
+      undoStack = [...undoStack.slice(-19), { params: paramsByProject[projectKey], deletedFeatures, unit, wrap: projectKey === batteryKey ? wrapSettings : null }];
     }
     lastEdit = typing ? { key, time: now } : null;
   }
@@ -102,6 +109,7 @@
     undoStack = undoStack.slice(0, -1);
     lastEdit = null;
     paramsByProject[projectKey] = prior.params;
+    if (prior.wrap) wrapSettings = prior.wrap;
     if (projectKey === "headGasket") deletedFeatures = prior.deletedFeatures;
     unit = prior.unit;
     applyDefaultPreviewView(projectKey);
@@ -173,7 +181,8 @@
   let downloadPrompt;
   let saveRequested = false;
   let rebuildVersion = 0;
-  let wrapSelection = null;
+  $: includeWrap = projectKey === batteryKey && wrapSettings.design !== "none";
+  $: wrapSelection = includeWrap && wrapSettings.showLabel ? wrapSettings : null;
   const catalogTour = [
     ...Object.entries(projectKeysByCategory).flatMap(([workspace, keys]) => keys.map(project => ({
       workspace, project, title: projectConfigs[project].label,
@@ -203,6 +212,7 @@
 
   $: tourActive = tourStep >= 0;
   $: activeProject = projectConfigs[projectKey];
+  $: downloadFormat = includeWrap ? "ZIP" : activeProject.exportType === "dxf" ? "DXF" : "STL";
   $: phoneLayout = viewportWidth <= 620;
   $: tapToSave = viewportWidth <= 900 || matchMedia("(pointer: coarse)").matches;
   $: previewTitle = activeProject.exportType === "dxf" ? "Drawing preview" : "Model preview";
@@ -247,13 +257,27 @@
     return true;
   }
 
-  function handleWrapPreviewChange(selection, settings) {
-    wrapSelection = selection;
-    if (settings.design !== wrapSettings.design || settings.paper !== wrapSettings.paper ||
-        settings.showLabel !== wrapSettings.showLabel) {
-      wrapSettings = settings;
-      updateDesignAddress();
+  function handleWrapPreviewChange(changes) {
+    checkpoint("wrap");
+    wrapSettings = { ...wrapSettings, ...changes };
+    if (changes.design && changes.design !== "none" && activeParams.part === "cutaway") {
+      // Show the chosen artwork without changing which pieces are printed.
+      paramsByProject[batteryKey] = { ...activeParams, part: "assembly" };
+      applyDefaultPreviewView(batteryKey);
+      rebuild(paramsByProject[batteryKey]);
+      remember();
+      return;
     }
+    clearPreparedFile();
+    statusOverride = statusOverrideVariant = "";
+    updateDesignAddress();
+  }
+
+  function clearPreparedFile() {
+    downloadPrompt?.reset();
+    saveRequested = false;
+    releaseDownload(modelDownload);
+    modelDownload = null;
   }
 
   function rebuild(nextParams = activeParams, options = {}) {
@@ -261,11 +285,8 @@
     const project = projectConfigs[key];
     if (!project) return;
     const version = ++rebuildVersion;
-    downloadPrompt?.reset();
-    saveRequested = false;
+    clearPreparedFile();
     fieldIssue = null;
-    releaseDownload(modelDownload);
-    modelDownload = null;
     if (options.clearStatus !== false) {
       statusOverride = "";
       statusOverrideVariant = "";
@@ -358,6 +379,10 @@
     if (key === "miadyDryCellBattery" && paramsByProject[key].part === "breakdown") {
       return { ...preset, rotX: -0.34, rotZ: -0.15 };
     }
+    if (key === batteryKey && paramsByProject[key].part === "assembly") {
+      const side = paramsByProject[key].switchPosition === "side";
+      return { ...preset, rotX: -1.2, rotZ: (side ? -Math.PI / 2 : 0) - .08, zoom: 1.06 };
+    }
     if (key === "miadyDryCellBattery" && paramsByProject[key].switchPosition === "side") {
       return { ...preset, rotZ: preset.rotZ - Math.PI / 2 };
     }
@@ -422,6 +447,7 @@
   function handleReset() {
     checkpoint("reset");
     const nextParams = cloneDefaults(activeProject);
+    if (projectKey === batteryKey) wrapSettings = defaultWrap;
     unit = "in";
     if (projectKey === "headGasket") deletedFeatures = [];
     paramsByProject = {
@@ -442,29 +468,39 @@
     if (!canDownload) return;
     const version = rebuildVersion;
     const downloadPageKey = projectKey;
+    const selection = wrapSettings;
+    const wrap = includeWrap ? selection : null;
+    const stale = () => version !== rebuildVersion || selection !== wrapSettings;
     isExporting = true;
     statusOverrideVariant = "";
     statusOverride = "Preparing your file…";
 
     try {
-      await downloadPrompt.prepare(activeProject.exportType === "dxf" ? "DXF" : "STL");
-      if (version !== rebuildVersion) return;
-      const { blob, fileName, exportResult } = await prepareModelDownload({
+      await downloadPrompt.prepare(downloadFormat);
+      if (stale()) return;
+      let { blob, fileName, exportResult } = await prepareModelDownload({
         engine,
         project: activeProject,
         params: activeParams,
         mesh,
         unit,
       });
-      if (version !== rebuildVersion) return;
+      if (stale()) return;
+      if (wrap) {
+        const spec = labelSpec;
+        const { bundleBatteryModel } = await import("./lib/battery-kit.js");
+        blob = await bundleBatteryModel(blob, fileName, { spec, ...wrap });
+        if (stale()) return;
+        fileName = fileName.replace(/\.stl$/i, "-" + wrap.design + ".zip");
+      }
       modelDownload = createDownload(blob, fileName, downloadPageKey);
       saveRequested = false;
       downloadPrompt.ready(modelDownload);
-      statusOverride = exportResult
+      statusOverride = wrap ? "ZIP ready with your STL and printable label PDF." : exportResult
         ? `One-piece STL ready to save. Joined ${exportResult.sourceComponentCount} shells into ${exportResult.unionedComponentCount} closed mesh.`
         : "File ready to save.";
     } catch (error) {
-      if (version !== rebuildVersion) return;
+      if (stale()) return;
       console.error(error);
       statusOverride = error?.message || "Unable to prepare this download.";
       downloadPrompt.fail(statusOverride);
@@ -547,7 +583,7 @@
         paramsByProject[key] = design.params;
         unit = design.unit;
         if (key === "headGasket") deletedFeatures = design.deleted;
-        if (design.wrap) wrapSettings = design.wrap;
+        if (key === batteryKey) wrapSettings = design.wrap ?? defaultWrap;
         view = { ...view, showDxfDimensions: design.dimensions };
       } else {
         shareError = "This design link is incomplete. Check the settings before you download.";
@@ -744,11 +780,11 @@
       {#if tapToSave && saveRequested}
         Save again
       {:else}
-        {tapToSave ? "Tap to save" : "Save"} {activeProject.exportType === "dxf" ? "DXF" : "STL"}
+        {tapToSave ? "Tap to save" : "Save"} {downloadFormat}
       {/if}
     </a>
   {:else}
-    <button type="button" class="export-action" disabled={!canDownload} on:click={handleDownload}>{isExporting ? "Preparing…" : activeProject.downloadLabel || "Download STL"}</button>
+    <button type="button" class="export-action" disabled={!canDownload} on:click={handleDownload}>{isExporting ? "Preparing…" : activeProject.downloadLabel || "Download " + downloadFormat}</button>
   {/if}
 {/snippet}
 
@@ -868,11 +904,19 @@
                 <label for="battery-view">View and export</label>
                 <select id="battery-view" value={activeParams.part} on:change={(event) => handleFieldChange("part", event.currentTarget.value)}>
                   {#each Object.entries(activeProject.previewParts) as [part, label]}
-                    <option value={part}>{label}</option>
+                    <option value={part}>{phoneLayout && shortViews[part] || label}</option>
+                  {/each}
+                </select>
+                <label for="wrapLabelDesign">Label design</label>
+                <select id="wrapLabelDesign" value={wrapSettings.design}
+                  title={includeWrap ? labelDesigns[wrapSettings.design].name + " · Included in ZIP with STL" : "No label · STL only"}
+                  on:change={event => handleWrapPreviewChange({design: event.currentTarget.value, scan: undefined, showLabel: event.currentTarget.value !== "none"})}>
+                  {#each Object.entries(labelDesigns) as [key, item]}
+                    <option value={key}>{phoneLayout && shortWraps[key] || item.name}</option>
                   {/each}
                 </select>
                 <button type="button" class="battery-inside" on:click={() => handleFieldChange("part", activeParams.part === "cutaway" ? "assembly" : "cutaway")}>
-                  {activeParams.part === "cutaway" ? "Show assembled" : "See inside"}
+                  {activeParams.part === "cutaway" ? (phoneLayout ? "Outside" : "Show assembled") : "See inside"}
                 </button>
               </div>
             {/if}
