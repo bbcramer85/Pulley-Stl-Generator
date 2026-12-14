@@ -36,8 +36,7 @@
     <span class="creator-avatar-fallback">CC</span>
   </span>
   <span class="creator-copy">
-    <span class="creator-kicker">Created by</span>
     <span class="creator-name">Crankin' Cramer's</span>
-    <span class="creator-meta">40,000 followers on Facebook</span>
+    <span class="creator-meta">Engine workshop</span>
   </span>
 </a>

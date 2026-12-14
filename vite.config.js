@@ -18,6 +18,9 @@ function localCounters() {
 
 export default defineConfig({
   base: "./",
+  build: {
+    rollupOptions: { input: ["index.html", "hit-and-miss/index.html"] },
+  },
   plugins: [svelte(), localCounters()],
   server: {
     host: "0.0.0.0",

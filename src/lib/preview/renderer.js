@@ -33,6 +33,29 @@ function renderDxfPreview(canvas, mesh, view, context) {
   const toScreen = (x, y) => [x * scale + offsetX, -y * scale + offsetY];
   drawDxfAxes(ctx, toScreen, scale);
 
+  if (context.projectKey === "headGasket") {
+    for (const target of mesh.hitTargets) {
+      const color = target === context.highlightedOpening ? "#e2aa61" : "#badbd1";
+      ctx.beginPath();
+      if (target.type === "bolt" || target.centerRadius <= target.width / 2) {
+        const isBolt = target.type === "bolt";
+        const x = isBolt ? target.x : Math.cos(target.centerAngle) * target.centerRadius;
+        const y = isBolt ? target.y : Math.sin(target.centerAngle) * target.centerRadius;
+        const radius = isBolt ? target.radius : target.width / 2;
+        ctx.fillStyle = color;
+        ctx.arc(...toScreen(x, y), radius * scale, 0, 2 * Math.PI);
+        ctx.fill();
+      } else {
+        const halfSpan = target.arcLength / (2 * target.centerRadius);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = target.width * scale;
+        ctx.lineCap = "round";
+        ctx.arc(offsetX, offsetY, target.centerRadius * scale, -target.centerAngle - halfSpan, -target.centerAngle + halfSpan);
+        ctx.stroke();
+      }
+    }
+  }
+
   ctx.lineWidth = Math.max(1.2, window.devicePixelRatio * 1.3);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";

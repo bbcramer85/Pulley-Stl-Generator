@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hit &amp; Miss Model | 3D preview</title>
+  <link rel="stylesheet" href="../src/app.css">
+  <link rel="stylesheet" href="./viewer.css">
+</head>
+<body>
+  <main>
+    <nav class="views" aria-label="Engine views">
+      <button class="project-button" data-view="gear" aria-pressed="true" disabled>Gear side</button>
+      <button class="project-button" data-view="cutaway" aria-pressed="false" disabled>Cutaway</button>
+      <button class="project-button" data-view="exploded" aria-pressed="false" disabled>Exploded</button>
+    </nav>
+    <div id="viewport"><p id="status" role="status">Loading the engine…</p></div>
+    <section class="model-controls" aria-label="Engine controls">
+      <div class="measure"><output id="measure" aria-live="off"></output><span>Drag to orbit · Scroll or pinch to zoom</span></div>
+      <div class="playback">
+        <button id="spin" class="primary-action" aria-pressed="false" disabled>Spin engine</button>
+        <select aria-label="Playback speed" id="rate">
+          <option value=".25">¼ speed</option><option value=".5">½ speed</option><option selected value="1">1× speed</option><option value="2">2× speed</option>
+        </select>
+        <label class="scrub">Cycle angle <input id="shaft" type="range" min="0" max="719" step="1" value="0" disabled></label>
+        <output id="angle" for="shaft" aria-live="off">0°</output>
+      </div>
+      <details class="inspection">
+        <summary>Inspect parts and timing</summary>
+        <div class="tools">
+      <button class="project-button" data-view="pulley" aria-pressed="false" disabled>Pulley side</button>
+      <button class="project-button" data-view="valve" aria-pressed="false" disabled>Valve head</button>
+      <button class="project-button" data-view="keeper" aria-pressed="false" disabled>Valve lock</button>
+      <button class="project-button" data-view="cam" aria-pressed="false" disabled>Cam drive</button>
+
+        <label>Inspect a part <select id="piece"><option value="">Entire assembly</option></select></label>
+        <button class="project-button" id="peak">Peak lift</button>
+        <button class="project-button" id="index">Timing marks</button>
+        </div>
+      </details>
+    </section>
+  </main>
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

@@ -79,8 +79,8 @@ export function normalizeParams(projectKey, params, unit, deletedFeatures) {
   if ("gasketBoltCount" in normalized) normalized.gasketBoltCount = Math.max(0, Math.round(normalized.gasketBoltCount));
   if ("gasketSlotCount" in normalized) normalized.gasketSlotCount = Math.max(0, Math.round(normalized.gasketSlotCount));
   if (projectKey === "headGasket") {
-    normalized.deletedBoltIndices = [...deletedFeatures.deletedBoltIndices];
-    normalized.deletedSlotIndices = [...deletedFeatures.deletedSlotIndices];
+    normalized.deletedBoltIndices = deletedFeatures.filter((feature) => feature.type === "bolt").map((feature) => feature.index);
+    normalized.deletedSlotIndices = deletedFeatures.filter((feature) => feature.type === "slot").map((feature) => feature.index);
   }
   normalized.unit = unit;
   normalized.unitFactor = 1;

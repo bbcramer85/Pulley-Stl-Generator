@@ -1,10 +1,8 @@
 <script>
   import AffiliateCards from "./AffiliateCards.svelte";
   import ControlField from "./ControlField.svelte";
-  import CreatorCard from "./CreatorCard.svelte";
   import WrapLabelPanel from "./WrapLabelPanel.svelte";
   import { isFieldActive } from "../state/control-utils.js";
-  import { recordDownload } from "../site-counts.js";
 
   export let project;
   export let projectKey;
@@ -16,36 +14,26 @@
   export let showDxfDimensions = false;
   export let statusText = "Ready to export.";
   export let statusVariant = "";
-  export let canDownload = false;
-  export let modelDownload = null;
   export let onUnitChange = () => {};
   export let onFieldChange = () => {};
   export let onDxfDimensionsChange = () => {};
-  export let onDownload = () => {};
   export let onReset = () => {};
 
   $: isDxf = project.exportType === "dxf";
   $: hardwareLinks = project.hardwareLinks?.(params);
 
-  function dxfToggle(id) {
-    return id;
-  }
 </script>
 
 <aside class="control-panel">
-  <CreatorCard />
-
-  <div class="title-block">
-    <h1>{project.label}</h1>
-  </div>
-
+  <div class="settings-heading"><h2>Part settings</h2><button type="button" on:click={onReset}>Reset</button></div>
+  <p class={`status ${statusVariant}`.trim()} role="status">{statusText}</p>
   <form class="controls" on:submit|preventDefault>
     <fieldset>
-      <legend>Units</legend>
+      <legend class="sr-only">Units</legend>
       <div class="field">
         <span class="field-label">
           <span>Dimension units</span>
-          <span class="hint">display units for editable dimensions</span>
+
         </span>
         <span class="segmented" role="radiogroup" aria-label="Dimension units">
           <input id="unitIn" name="unit" type="radio" value="in" checked={unit === "in"} on:change={() => onUnitChange("in")} />
@@ -56,7 +44,7 @@
       </div>
 
       {#if isDxf}
-        <label class="field" for={dxfToggle("dxfDimensionsTop")}>
+        <label class="field" for="dxfDimensionsTop">
           <span class="field-label">
             <span>DXF dimensions</span>
             <span class="hint">show dimension callouts in preview</span>
@@ -75,71 +63,54 @@
       {/if}
     </fieldset>
 
-    {#each project.controlGroups as group}
-      <fieldset>
-        <legend>{group.title}</legend>
-        {#each group.fields as field}
-          <ControlField
-            {field}
-            value={params[field.key]}
-            {unit}
-            {engine}
-            active={isFieldActive(field, params)}
-            {onFieldChange}
-          />
-        {/each}
+    {#key projectKey}
+      {#each project.controlGroups as group, index}
+        <details class="setting-group" open={index === 0}>
+          <summary>{group.title}</summary>
+          <div class="setting-fields">
+            {#each group.fields as field}
+              <ControlField
+                {field}
+                value={params[field.key]}
+                {unit}
+                {engine}
+                active={isFieldActive(field, params)}
+                {onFieldChange}
+              />
+            {/each}
 
-        {#if group.title === "Spokes" && "spokeStyle" in params}
-          <div class="field">
-            <span class="field-label">
-              <span>Spoke style</span>
-              <span class="hint">straight or swept between hub and rim</span>
-            </span>
-            <span class="segmented" role="radiogroup" aria-label="Spoke style">
-              <input
-                id="styleStraight"
-                name="spokeStyle"
-                type="radio"
-                value="straight"
-                checked={params.spokeStyle === "straight"}
-                on:change={() => onFieldChange("spokeStyle", "straight")}
-              />
-              <label for="styleStraight">Straight</label>
-              <input
-                id="styleCurved"
-                name="spokeStyle"
-                type="radio"
-                value="curved"
-                checked={params.spokeStyle === "curved"}
-                on:change={() => onFieldChange("spokeStyle", "curved")}
-              />
-              <label for="styleCurved">Curved</label>
-            </span>
+            {#if group.title === "Spokes" && "spokeStyle" in params}
+              <div class="field">
+                <span class="field-label">
+                  <span>Spoke style</span>
+                  <span class="hint">straight or swept between hub and rim</span>
+                </span>
+                <span class="segmented" role="radiogroup" aria-label="Spoke style">
+                  <input
+                    id="styleStraight"
+                    name="spokeStyle"
+                    type="radio"
+                    value="straight"
+                    checked={params.spokeStyle === "straight"}
+                    on:change={() => onFieldChange("spokeStyle", "straight")}
+                  />
+                  <label for="styleStraight">Straight</label>
+                  <input
+                    id="styleCurved"
+                    name="spokeStyle"
+                    type="radio"
+                    value="curved"
+                    checked={params.spokeStyle === "curved"}
+                    on:change={() => onFieldChange("spokeStyle", "curved")}
+                  />
+                  <label for="styleCurved">Curved</label>
+                </span>
+              </div>
+            {/if}
           </div>
-        {/if}
-      </fieldset>
-    {/each}
-
-    {#if isDxf}
-      <fieldset>
-        <label class="field" for={dxfToggle("dxfDimensionsBottom")}>
-          <span class="field-label">
-            <span>DXF dimensions</span>
-            <span class="hint">show dimension callouts in preview</span>
-          </span>
-          <span class="checkbox-wrap">
-            <input
-              id="dxfDimensionsBottom"
-              name="dxfDimensionsBottom"
-              type="checkbox"
-              checked={showDxfDimensions}
-              on:change={(event) => onDxfDimensionsChange(event.currentTarget.checked)}
-            />
-            <span>Show</span>
-          </span>
-        </label>
-      </fieldset>
-    {/if}
+        </details>
+      {/each}
+    {/key}
   </form>
 
   {#if project.labelSpec}
@@ -168,23 +139,10 @@
     <AffiliateCards {projectKey} exportType={project.exportType || "stl"} />
   {/if}
 
-  <div class="actions">
-    {#if modelDownload}
-      <a class="primary-action save-file" href={modelDownload.url} download={modelDownload.fileName} on:click={() => recordDownload(modelDownload.pageKey)}>
-        Save {isDxf ? "DXF" : "STL"}
-      </a>
-    {:else}
-      <button class="primary-action" type="button" disabled={!canDownload} on:click={onDownload}>
-        {project.downloadLabel || "Download STL"}
-      </button>
-    {/if}
-    <button class="secondary-action" type="button" on:click={onReset}>Reset</button>
-  </div>
-
-  <p class={`status ${statusVariant}`.trim()} role="status">{statusText}</p>
   {#if project.buildGuideUrl}
     <p class="status"><a href={project.buildGuideUrl} target="_blank" rel="noopener"><u>Print and wiring guide</u></a></p>
   {/if}
+  <slot />
 </aside>
 
 <style>

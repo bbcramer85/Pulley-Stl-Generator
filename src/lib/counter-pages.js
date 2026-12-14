@@ -14,7 +14,7 @@ export const generatorPageKeys = Object.freeze([
   "dripOilerGasket",
 ]);
 
-export const counterPageKeys = Object.freeze([...generatorPageKeys, "speed", "tractor"]);
+export const counterPageKeys = Object.freeze([...generatorPageKeys, "speed", "tractor", "hit-and-miss"]);
 const allowedPages = new Set(counterPageKeys);
 
 export function isCounterPage(pageKey) {

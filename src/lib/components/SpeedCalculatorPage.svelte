@@ -1,9 +1,10 @@
 <script>
+  import MeasurementInput from "./MeasurementInput.svelte";
   import { onMount } from "svelte";
-  import CreatorCard from "./CreatorCard.svelte";
   import { driveSupplyAffiliateCards } from "../affiliates.js";
 
   export let mode = "speed";
+  export let tourDriverDiameter = undefined;
 
   let n1 = 300;
   let targetMin = 40;
@@ -206,8 +207,8 @@
     });
   }
 
-  function orderedStageDefinitions() {
-    const beltById = new Map(belts.map((stage, index) => [stage.id, { stage, sourceIndex: index }]));
+  function orderedStageDefinitions(displayBelts) {
+    const beltById = new Map(displayBelts.map((stage, index) => [stage.id, { stage, sourceIndex: index }]));
     const gearById = new Map(straights.map((stage, index) => [stage.id, { stage, sourceIndex: index }]));
     const used = new Set();
     const ordered = [];
@@ -219,7 +220,7 @@
       ordered.push({ type: entry.type, id: entry.id, sourceIndex: source.sourceIndex, stage: source.stage });
     });
 
-    belts.forEach((stage, sourceIndex) => {
+    displayBelts.forEach((stage, sourceIndex) => {
       if (!used.has(`belt:${stage.id}`)) {
         ordered.push({ type: "belt", id: stage.id, sourceIndex, stage });
       }
@@ -372,7 +373,7 @@
     });
   }
 
-  function calculate() {
+  function calculate(displayBelts) {
     const inputRpm = Number(n1);
     const minTarget = Math.min(Number(targetMin), Number(targetMax));
     const maxTarget = Math.max(Number(targetMin), Number(targetMax));
@@ -388,7 +389,7 @@
     const straightStages = [];
     const orderedStages = [];
 
-    orderedStageDefinitions().forEach((entry, orderIndex) => {
+    orderedStageDefinitions(displayBelts).forEach((entry, orderIndex) => {
       const driver = Number(entry.stage.driver);
       const driven = Number(entry.stage.driven);
       valid = valid && safe(driver) && safe(driven);
@@ -479,7 +480,10 @@
     };
   }
 
-  let calc = calculate();
+  $: displayBelts = tourDriverDiameter === undefined ? belts : belts.map((belt, index) =>
+    index === 0 ? { ...belt, driver: tourDriverDiameter } : belt
+  );
+  let calc = calculate(belts);
   $: {
     n1;
     targetMin;
@@ -490,7 +494,7 @@
     belts;
     straights;
     stageOrder;
-    calc = calculate();
+    calc = calculate(displayBelts);
   }
   $: ratioLabel = !Number.isFinite(calc.overall)
     ? "-"
@@ -601,24 +605,20 @@
   <section class="calculator-panel rpm-panel tractor-panel" aria-label="Tractor drive calculator">
     <div class="tractor-workspace">
       <section class="rpm-controls tractor-controls" aria-label="Tractor inputs">
-        <CreatorCard />
 
         <div class="title-block">
-          <h1>Tractor</h1>
+          <h1>Tractor drive settings</h1>
         </div>
 
         <fieldset>
           <legend>Engine</legend>
-          <label class="field" for="tractorN1">
-            <span class="field-label">
+          <div class="field">
+            <label class="field-label" for="tractorN1">
               <span>Engine speed</span>
               <span class="hint">N1 input RPM</span>
-            </span>
-            <span class="number-wrap">
-              <input id="tractorN1" type="number" min="0" step="0.01" bind:value={n1} />
-              <span class="unit">rpm</span>
-            </span>
-          </label>
+            </label>
+            <MeasurementInput id="tractorN1" label="Engine speed" min={0} bind:value={n1} unit="rpm" />
+          </div>
         </fieldset>
 
         <fieldset>
@@ -633,28 +633,16 @@
 
           {#each belts as belt, index}
             <div class="rpm-stage">
-              <label for={`tractorBeltDriver${index}`}>
-                <span>D driver</span>
-                <input
-                  id={`tractorBeltDriver${index}`}
-                  type="number"
-                  min="0.0001"
-                  step="0.01"
-                  value={belt.driver}
-                  on:input={(event) => updateBelt(index, "driver", event.currentTarget.value)}
-                />
-              </label>
-              <label for={`tractorBeltDriven${index}`}>
-                <span>D driven</span>
-                <input
-                  id={`tractorBeltDriven${index}`}
-                  type="number"
-                  min="0.0001"
-                  step="0.01"
-                  value={belt.driven}
-                  on:input={(event) => updateBelt(index, "driven", event.currentTarget.value)}
-                />
-              </label>
+              <div class="stage-measurement">
+                <label for={`tractorBeltDriver${index}`}>Driver diameter</label>
+                <MeasurementInput id={`tractorBeltDriver${index}`} label="Driver diameter" value={belt.driver} min={0.0001}
+                  onValue={(value) => updateBelt(index, "driver", value)} />
+              </div>
+              <div class="stage-measurement">
+                <label for={`tractorBeltDriven${index}`}>Driven diameter</label>
+                <MeasurementInput id={`tractorBeltDriven${index}`} label="Driven diameter" value={belt.driven} min={0.0001}
+                  onValue={(value) => updateBelt(index, "driven", value)} />
+              </div>
               <label class="rpm-stage-toggle" for={`tractorBeltTwist${index}`}>
                 <input
                   id={`tractorBeltTwist${index}`}
@@ -685,28 +673,16 @@
 
           {#each straights as gear, index}
             <div class="rpm-stage">
-              <label for={`tractorGearDriver${index}`}>
-                <span>Driver pitch diameter</span>
-                <input
-                  id={`tractorGearDriver${index}`}
-                  type="number"
-                  min="0.0001"
-                  step="0.01"
-                  value={gear.driver}
-                  on:input={(event) => updateStraight(index, "driver", event.currentTarget.value)}
-                />
-              </label>
-              <label for={`tractorGearDriven${index}`}>
-                <span>Driven pitch diameter</span>
-                <input
-                  id={`tractorGearDriven${index}`}
-                  type="number"
-                  min="0.0001"
-                  step="0.01"
-                  value={gear.driven}
-                  on:input={(event) => updateStraight(index, "driven", event.currentTarget.value)}
-                />
-              </label>
+              <div class="stage-measurement">
+                <label for={`tractorGearDriver${index}`}>Driver pitch diameter</label>
+                <MeasurementInput id={`tractorGearDriver${index}`} label="Driver pitch diameter" value={gear.driver} min={0.0001}
+                  onValue={(value) => updateStraight(index, "driver", value)} />
+              </div>
+              <div class="stage-measurement">
+                <label for={`tractorGearDriven${index}`}>Driven pitch diameter</label>
+                <MeasurementInput id={`tractorGearDriven${index}`} label="Driven pitch diameter" value={gear.driven} min={0.0001}
+                  onValue={(value) => updateStraight(index, "driven", value)} />
+              </div>
               <button class="rpm-remove" type="button" on:click={() => removeStraight(index)}>Remove</button>
             </div>
           {/each}
@@ -714,16 +690,13 @@
 
         <fieldset>
           <legend>Drive Wheel</legend>
-          <label class="field" for="tractorDriveDia">
-            <span class="field-label">
+          <div class="field">
+            <label class="field-label" for="tractorDriveDia">
               <span>Wheel diameter</span>
               <span class="hint">used to calculate ground speed</span>
-            </span>
-            <span class="number-wrap">
-              <input id="tractorDriveDia" type="number" min="0.0001" step="0.01" bind:value={driveDia} />
-              <span class="unit">{driveUnit}</span>
-            </span>
-          </label>
+            </label>
+            <MeasurementInput id="tractorDriveDia" label="Wheel diameter" min={0.0001} bind:value={driveDia} unit={driveUnit} />
+          </div>
 
           <label class="field field-select" for="tractorDriveUnit">
             <span class="field-label">
@@ -760,22 +733,17 @@
         <div class="rpm-animation-panel rpm-live-display tractor-display">
           <div class="rpm-animation-header">
             <div>
-              <p class="eyebrow">Live Display</p>
-              <h3>Tractor Drive</h3>
+              <h3 class="drive-reading">Ground speed <strong>{fmt(calc.travelMph, 2)} mph</strong></h3>
             </div>
             <div class="rpm-display-tools">
               <div class="rpm-render-controls rpm-header-render-controls">
                 <label class="rpm-range-control" for="tractorRenderEngineRpm">
-                  <span>Engine RPM <strong>{fmt(Number(n1), 0)}</strong></span>
-                  <input id="tractorRenderEngineRpm" type="range" min="0" max={engineSliderMax} step="1" bind:value={n1} />
+                  <span>Engine RPM <strong>{Number(n1)}</strong></span>
+                  <input id="tractorRenderEngineRpm" type="range" min="0" max={engineSliderMax} step="0.125" bind:value={n1} />
                 </label>
                 <p class="rpm-toolbar-note">Click pulley to twist belt</p>
               </div>
             </div>
-          </div>
-
-          <div class="rpm-render-creator">
-            <CreatorCard />
           </div>
 
           <div class="rpm-animation-stack rpm-sequence-view tractor-sequence">
@@ -933,10 +901,9 @@
 <section class="calculator-panel rpm-panel" aria-label="Pulley and gear speed calculator">
   <div class="rpm-workspace">
     <section class="rpm-controls" aria-label="Calculator inputs">
-      <CreatorCard />
 
       <div class="title-block">
-        <h1>Ice Cream</h1>
+        <h1>Mixer drive settings</h1>
       </div>
 
       <fieldset>
@@ -949,30 +916,18 @@
           </button>
         </div>
 
-        {#each belts as belt, index}
+        {#each displayBelts as belt, index}
           <div class="rpm-stage">
-            <label for={`beltDriver${index}`}>
-              <span>D driver</span>
-              <input
-                id={`beltDriver${index}`}
-                type="number"
-                min="0.0001"
-                step="0.01"
-                value={belt.driver}
-                on:input={(event) => updateBelt(index, "driver", event.currentTarget.value)}
-              />
-            </label>
-            <label for={`beltDriven${index}`}>
-              <span>D driven</span>
-              <input
-                id={`beltDriven${index}`}
-                type="number"
-                min="0.0001"
-                step="0.01"
-                value={belt.driven}
-                on:input={(event) => updateBelt(index, "driven", event.currentTarget.value)}
-              />
-            </label>
+            <div class="stage-measurement">
+              <label for={`beltDriver${index}`}>Driver diameter</label>
+              <MeasurementInput id={`beltDriver${index}`} label="Driver diameter" value={belt.driver} min={0.0001}
+                onValue={(value) => updateBelt(index, "driver", value)} />
+            </div>
+            <div class="stage-measurement">
+              <label for={`beltDriven${index}`}>Driven diameter</label>
+              <MeasurementInput id={`beltDriven${index}`} label="Driven diameter" value={belt.driven} min={0.0001}
+                onValue={(value) => updateBelt(index, "driven", value)} />
+            </div>
             <label class="rpm-stage-toggle" for={`beltTwist${index}`}>
               <input
                 id={`beltTwist${index}`}
@@ -1003,28 +958,16 @@
 
         {#each straights as gear, index}
           <div class="rpm-stage">
-            <label for={`gearDriver${index}`}>
-              <span>Driver pitch diameter</span>
-              <input
-                id={`gearDriver${index}`}
-                type="number"
-                min="0.0001"
-                step="0.01"
-                value={gear.driver}
-                on:input={(event) => updateStraight(index, "driver", event.currentTarget.value)}
-              />
-            </label>
-            <label for={`gearDriven${index}`}>
-              <span>Driven pitch diameter</span>
-              <input
-                id={`gearDriven${index}`}
-                type="number"
-                min="0.0001"
-                step="0.01"
-                value={gear.driven}
-                on:input={(event) => updateStraight(index, "driven", event.currentTarget.value)}
-              />
-            </label>
+            <div class="stage-measurement">
+              <label for={`gearDriver${index}`}>Driver pitch diameter</label>
+              <MeasurementInput id={`gearDriver${index}`} label="Driver pitch diameter" value={gear.driver} min={0.0001}
+                onValue={(value) => updateStraight(index, "driver", value)} />
+            </div>
+            <div class="stage-measurement">
+              <label for={`gearDriven${index}`}>Driven pitch diameter</label>
+              <MeasurementInput id={`gearDriven${index}`} label="Driven pitch diameter" value={gear.driven} min={0.0001}
+                onValue={(value) => updateStraight(index, "driven", value)} />
+            </div>
             <button class="rpm-remove" type="button" on:click={() => removeStraight(index)}>Remove</button>
           </div>
         {/each}
@@ -1032,38 +975,29 @@
 
       <fieldset>
         <legend>Setup</legend>
-        <label class="field" for="rpmN1">
-          <span class="field-label">
+        <div class="field">
+          <label class="field-label" for="rpmN1">
             <span>Engine speed</span>
             <span class="hint">N1 input RPM</span>
-          </span>
-          <span class="number-wrap">
-            <input id="rpmN1" type="number" min="0" step="0.01" bind:value={n1} />
-            <span class="unit">rpm</span>
-          </span>
-        </label>
+          </label>
+          <MeasurementInput id="rpmN1" label="Engine speed" min={0} bind:value={n1} unit="rpm" />
+        </div>
 
-        <label class="field" for="rpmTargetMin">
-          <span class="field-label">
+        <div class="field">
+          <label class="field-label" for="rpmTargetMin">
             <span>Target min RPM</span>
             <span class="hint">lower acceptable final speed</span>
-          </span>
-          <span class="number-wrap">
-            <input id="rpmTargetMin" type="number" min="0" step="0.1" bind:value={targetMin} />
-            <span class="unit">rpm</span>
-          </span>
-        </label>
+          </label>
+          <MeasurementInput id="rpmTargetMin" label="Target min RPM" min={0} bind:value={targetMin} unit="rpm" />
+        </div>
 
-        <label class="field" for="rpmTargetMax">
-          <span class="field-label">
+        <div class="field">
+          <label class="field-label" for="rpmTargetMax">
             <span>Target max RPM</span>
             <span class="hint">upper acceptable final speed</span>
-          </span>
-          <span class="number-wrap">
-            <input id="rpmTargetMax" type="number" min="0" step="0.1" bind:value={targetMax} />
-            <span class="unit">rpm</span>
-          </span>
-        </label>
+          </label>
+          <MeasurementInput id="rpmTargetMax" label="Target max RPM" min={0} bind:value={targetMax} unit="rpm" />
+        </div>
       </fieldset>
 
     </section>
@@ -1072,15 +1006,14 @@
       <div class="rpm-animation-panel rpm-live-display">
         <div class="rpm-animation-header">
           <div>
-            <p class="eyebrow">Live Display</p>
-            <h3>Mechanical Chain</h3>
+            <h3 class="drive-reading">Mixer speed <strong>{fmt(calc.finalRpm, 1)} rpm</strong></h3>
           </div>
           <div class="rpm-display-tools">
             {#if showAnimation}
               <div class="rpm-render-controls rpm-header-render-controls">
                 <label class="rpm-range-control" for="renderEngineRpm">
-                  <span>Engine RPM <strong>{fmt(Number(n1), 0)}</strong></span>
-                  <input id="renderEngineRpm" type="range" min="0" max={engineSliderMax} step="1" bind:value={n1} />
+                  <span>Engine RPM <strong>{Number(n1)}</strong></span>
+                  <input id="renderEngineRpm" type="range" min="0" max={engineSliderMax} step="0.125" bind:value={n1} />
                 </label>
                 <p class="rpm-toolbar-note">Click pulley to twist belt</p>
               </div>
@@ -1099,10 +1032,6 @@
             </div>
 
           </div>
-        </div>
-
-        <div class="rpm-render-creator">
-          <CreatorCard />
         </div>
 
         <div class="rpm-animation-stack rpm-sequence-view">

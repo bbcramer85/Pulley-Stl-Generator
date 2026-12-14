@@ -1,9 +1,11 @@
 <script>
+  import MeasurementInput from "./MeasurementInput.svelte";
   import {
     fieldUnitLabel,
     formatControlValue,
     getSelectOptionLabel,
     inputBounds,
+    isLengthField,
     parseControlValue,
   } from "../state/control-utils.js";
 
@@ -18,8 +20,8 @@
   $: displayValue = formatControlValue(value, field, unit, engine);
   $: unitLabel = fieldUnitLabel(field, unit, engine);
 
-  function handleInput(event) {
-    const nextValue = parseControlValue(event.currentTarget.value, field, unit, engine, value);
+  function changeNumber(rawValue) {
+    const nextValue = parseControlValue(rawValue, field, unit, engine, value);
     onFieldChange(field.key, nextValue);
   }
 
@@ -54,6 +56,15 @@
         <label for={field.key + "-" + optionValue}>{getSelectOptionLabel(field, optionValue, engine)}</label>
       {/each}
     </div>
+  </div>
+{:else if bounds && (isLengthField(field) || field.step < 1)}
+  <div class="field" class:field-inactive={!active}>
+    <label class="field-label" for={field.key}>
+      <span>{field.label}</span>
+      <span class="hint">{field.hint}</span>
+    </label>
+    <MeasurementInput id={field.key} label={field.label} value={displayValue} min={bounds.min} max={bounds.max}
+      unit={unitLabel} disabled={!active} onValue={changeNumber} />
   </div>
 {:else}
 <label
@@ -94,7 +105,7 @@
         step={bounds.step}
         value={displayValue}
         disabled={!active}
-        on:input={handleInput}
+        on:input={(event) => changeNumber(event.currentTarget.value)}
         on:keydown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
         }}

@@ -94,6 +94,14 @@ export class MeshPreviewRenderer {
     }
 
     this.halfSize = combinedBox.max.clone().max(combinedBox.min.clone().negate());
+    this.geometry.computeBoundingSphere();
+    const sphere = this.geometry.boundingSphere;
+    this.fitRadius = sphere.radius + sphere.center.length();
+    if (this.guideGeometry) {
+      this.guideGeometry.computeBoundingSphere();
+      const guides = this.guideGeometry.boundingSphere;
+      this.fitRadius = Math.max(this.fitRadius, guides.radius + guides.center.length());
+    }
 
     this.meshObject = new THREE.Mesh(this.geometry, this.material);
     this.group.add(this.meshObject);
@@ -192,7 +200,9 @@ export class MeshPreviewRenderer {
     // Fit the rotated bounds on both axes so a narrow viewport cannot clip the model.
     const width = Math.abs(orientation[0]) * x + Math.abs(orientation[4]) * y + Math.abs(orientation[8]) * z;
     const height = Math.abs(orientation[1]) * x + Math.abs(orientation[5]) * y + Math.abs(orientation[9]) * z;
-    const vertical = Math.max(0.05, width / aspect, height) * MODEL_PADDING / Math.max(0.2, zoom);
+    // A circular part fits its sphere more closely than the corners of its rotated box.
+    const fitHeight = Math.max(Math.min(width, this.fitRadius) / aspect, Math.min(height, this.fitRadius));
+    const vertical = Math.max(0.05, fitHeight) * MODEL_PADDING / Math.max(0.2, zoom);
     const horizontal = vertical * aspect;
     const radius = Math.max(0.05, this.halfSize.length());
 

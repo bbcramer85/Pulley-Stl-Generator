@@ -25,6 +25,9 @@
   let webglCanvas = null;
   let wrapTexture = null;
   let wrapRequest = 0;
+  let highlightedOpening = null;
+  let selectingByKeyboard = false;
+  $: if (!mesh?.hitTargets?.includes(highlightedOpening)) highlightedOpening = null;
 
   $: previewMode = mesh?.kind === "dxf" ? "dxf" : "mesh";
   $: canShowWrap = Boolean(mesh?.derived?.miady && ["assembly", "body"].includes(mesh.derived.part));
@@ -73,7 +76,7 @@
 
     if (previewMode === "dxf") {
       disposeWebglRenderer();
-      renderPreview(canvas, mesh, view, context);
+      renderPreview(canvas, mesh, view, { ...context, highlightedOpening });
       return;
     }
 
@@ -107,6 +110,10 @@
   }
 
   function handlePointerMove(event) {
+    if (projectKey === "headGasket") {
+      selectingByKeyboard = false;
+      highlightedOpening = openingAt(event);
+    }
     if (!dragging) return;
     event.preventDefault();
     const dx = event.clientX - lastX;
@@ -147,10 +154,29 @@
       dragMoved = false;
       return;
     }
-    if (projectKey !== "headGasket" || !mesh || mesh.kind !== "dxf") return;
-    const point = canvasEventToDxfPoint(canvas, mesh, view, event);
-    const target = point ? findHeadGasketHitTarget(mesh, point) : null;
+    if (projectKey !== "headGasket") return;
+    const target = openingAt(event);
     if (target) onHeadGasketDelete(target);
+  }
+
+  function openingAt(event) {
+    const point = canvasEventToDxfPoint(canvas, mesh, view, event);
+    return point ? findHeadGasketHitTarget(mesh, point) : null;
+  }
+
+  function handleOpeningKey(event) {
+    const targets = mesh?.hitTargets;
+    if (projectKey !== "headGasket" || !targets?.length) return;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      const index = targets.indexOf(highlightedOpening);
+      selectingByKeyboard = true;
+      const next = event.key === "ArrowRight" ? index + 1 : (index < 0 ? targets.length : index) - 1;
+      highlightedOpening = targets[(next + targets.length) % targets.length];
+    } else if (event.key === "Enter" && highlightedOpening && !event.repeat) {
+      event.preventDefault();
+      onHeadGasketDelete(highlightedOpening);
+    }
   }
 
   function isMobilePreviewLayout() {
@@ -190,7 +216,12 @@
     id="previewCanvas"
     bind:this={canvas}
     use:observePreviewSize
-    aria-label={wrapTexture ? "Model preview with paper wrap label" : "Model preview"}
+    aria-label={projectKey === "headGasket" ? "Head gasket drawing. Use the left and right arrow keys to select an opening, then Enter to remove it." : wrapTexture ? "Model preview with paper wrap label" : "Model preview"}
+    aria-describedby={projectKey === "headGasket" ? "gasket-edit-hint" : undefined}
+    tabindex={projectKey === "headGasket" ? 0 : undefined}
+    on:keydown={handleOpeningKey}
+    on:pointerleave={() => highlightedOpening = null}
+    on:blur={() => highlightedOpening = null}
     on:pointerdown={handlePointerDown}
     on:pointermove={handlePointerMove}
     on:pointerup={handlePointerUp}
@@ -199,5 +230,9 @@
     on:wheel={handleWheel}
     on:webglcontextrestored={requestRender}
     class:mesh-preview={previewMode === "mesh"}
+    class:gasket-opening={!!highlightedOpening}
   ></canvas>
 {/key}
+{#if projectKey === "headGasket"}
+  <span class="sr-only" role="status">{selectingByKeyboard && highlightedOpening ? `${highlightedOpening.type === "bolt" ? "Bolt hole" : "Water jacket port"} ${highlightedOpening.index + 1} selected` : ""}</span>
+{/if}
