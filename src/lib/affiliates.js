@@ -163,7 +163,44 @@ export const driveSupplyAffiliateCards = [
   },
 ];
 
-export function affiliateCardsFor(projectKey, exportType = "stl") {
+export function supplySearch(query) {
+  return "https://www.amazon.com/s?k=" + encodeURIComponent(query) + "&tag=b56em9-20";
+}
+
+function searchCard(card, text, query, product) {
+  return { ...card, text, product, href: supplySearch(query), aria: "Find " + text + " on Amazon" };
+}
+
+export function affiliateCardsFor(projectKey, exportType, params, engine) {
+  if (projectKey === "sprocket") {
+    const preset = engine.sprocketChainPresets[params.sprocketChainKey];
+    const size = preset.label;
+    const stock = preset.family === "Ag" ? secondaryAffiliateByProject.sprocket : primaryAffiliateByProject.sprocket;
+    return [
+      searchCard(stock, size + " chain", size + " chain", "Chain"),
+      searchCard(stock, size + " master links", size + " chain connecting master link", "Master links"),
+    ];
+  }
+  if (projectKey === "lineshaftHanger" || projectKey === "speedReductionBracket") {
+    const diameter = params.hangerBoreDiameter ?? params.reducerBoreDiameter;
+    const size = Number((diameter * 25.4).toFixed(2)) + " mm OD";
+    return [
+      searchCard(primaryAffiliateByProject.shaftSpacer, size + " bearings", size + " bearings", "Bearings"),
+      searchCard(secondaryAffiliateByProject.shaftSpacer, "Shaft stock", "precision steel shaft stock", "Shaft stock"),
+    ];
+  }
+  if (projectKey === "vBeltPulley") {
+    const size = Number(params.vGrooveTopWidth.toFixed(3)) + " in";
+    return [
+      searchCard(primaryAffiliateByProject.vBeltPulley, size + " V-belts", size + " wide V belt", "V-belts"),
+      primaryAffiliateByProject.vBeltPulley,
+    ];
+  }
+  if (projectKey === "flatBeltPulley" && params.overallWidth !== 2) {
+    const width = Number(params.overallWidth.toFixed(3)) + " in";
+    return [affiliateCardsByExportType.stl[0],
+      searchCard(affiliateCardsByExportType.stl[1], width + " flat belt stock", width + " flat drive belt", "Flat belt stock")];
+  }
   const baseCards = exportType === "dxf" ? affiliateCardsByExportType.dxf : affiliateCardsByExportType.stl;
   return [
     primaryAffiliateByProject[projectKey] || baseCards[0],

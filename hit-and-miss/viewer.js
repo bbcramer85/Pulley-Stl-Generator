@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import modelUrl from './hit-and-miss.glb?url';
-import { catalogPreviewMs, viewHoldMs, viewTransitionMs } from '../src/lib/tour-timing.js';
+import { viewHoldMs, viewTransitionMs } from '../src/lib/tour-timing.js';
 
 import { cycle, motion, updatePart } from './rocker-mechanics.mjs';
 
@@ -20,7 +20,8 @@ let exploded = false;
 
 async function start() {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let touring = !reducedMotion.matches && !new URLSearchParams(location.search).has('paused');
+  const options = new URLSearchParams(location.search);
+  let touring = !reducedMotion.matches && !options.has('paused');
   let transition = null;
   let orbit;
   function stopTour() {
@@ -35,7 +36,6 @@ async function start() {
     if (event.matches) {
       stopTour();
       setPlaying(false);
-      window.frameElement?.dispatchEvent(new Event('engine-static'));
     }
   });
 
@@ -243,18 +243,15 @@ async function start() {
 
   const explodeOffset = new THREE.Vector3();
   const tourViews = ['cutaway', 'exploded', 'gear'];
-  const catalogTransitionMs = 120;
   let nextTourView = 0;
   let viewTime = 0;
   let previousTime;
   document.addEventListener('visibilitychange', () => { previousTime = undefined; });
   function tick(now) {
     const elapsed = previousTime === undefined || document.hidden ? 0 : now - previousTime;
-    const inCatalogTour = window.frameElement?.hasAttribute('data-catalog-tour');
-    const holdMs = inCatalogTour ? catalogPreviewMs - catalogTransitionMs : viewHoldMs;
     if (touring && !transition) {
       viewTime += elapsed;
-      if (viewTime >= holdMs) {
+      if (viewTime >= viewHoldMs) {
         setView(tourViews[nextTourView], true);
         nextTourView = (nextTourView + 1) % tourViews.length;
         viewTime = 0;
@@ -262,7 +259,7 @@ async function start() {
     }
     if (transition) {
       transition.elapsed += elapsed;
-      const progress = Math.min(1, transition.elapsed / (inCatalogTour ? catalogTransitionMs : viewTransitionMs));
+      const progress = Math.min(1, transition.elapsed / viewTransitionMs);
       const blend = progress * progress * (3 - 2 * progress);
       orbit.target.lerpVectors(transition.fromTarget, transition.toTarget, blend);
       camera.position.lerpVectors(transition.fromPosition, transition.toPosition, blend);
@@ -276,7 +273,6 @@ async function start() {
         if (preset === 'gear') {
           orbit.autoRotate = true;
           setPlaying(true);
-          window.frameElement?.dispatchEvent(new Event('engine-cycle-complete'));
         }
       }
     }
@@ -293,22 +289,20 @@ async function start() {
     requestAnimationFrame(tick);
   }
   resize();
-  setView('gear');
-  setAngle(0);
   for (const control of [spinButton,slider,...views]) control.disabled = false;
+  const requested = options.get('view');
+  setView(['cutaway', 'exploded'].includes(requested) ? requested : 'gear');
+  setAngle(0);
   status.hidden = true;
   if (touring) {
     orbit.autoRotate = true;
     setPlaying(true);
-  } else {
-    window.frameElement?.dispatchEvent(new Event('engine-static'));
   }
   requestAnimationFrame(tick);
 }
 start().catch(error => {
   console.error(error);
   status.textContent = 'The 3D model could not open. Try Chrome or Edge with graphics acceleration enabled.';
-  window.frameElement?.dispatchEvent(new Event('engine-static'));
 });
 
 

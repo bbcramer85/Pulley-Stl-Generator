@@ -1,4 +1,5 @@
 <script>
+  import { fineSteps, track } from "../workshop.js";
   import AffiliateCards from "./AffiliateCards.svelte";
   import ControlField from "./ControlField.svelte";
   import WrapLabelPanel from "./WrapLabelPanel.svelte";
@@ -6,6 +7,11 @@
 
   export let project;
   export let children;
+  export let canUndo;
+  export let onUndo;
+  export let tourActive;
+  export let canDownload;
+  export let fieldIssue;
   export let projectKey;
   export let params;
   export let unit;
@@ -20,6 +26,15 @@
   export let onDxfDimensionsChange = () => {};
   export let onReset = () => {};
 
+  // Keep the shaft size beside the primary dimensions without duplicating inputs.
+  $: groups = mainDimensionsFirst(project.controlGroups);
+  function mainDimensionsFirst(groups) {
+    const shaft = groups.flatMap(group => group.fields).find(field => field.key === "shaftDiameter");
+    if (!shaft) return groups;
+    return groups.map((group, index) => index === 0
+      ? { ...group, title: group.title + " and shaft", fields: [...group.fields, shaft] }
+      : { ...group, fields: group.fields.filter(field => field !== shaft) });
+  }
   $: isDxf = project.exportType === "dxf";
   $: batteryFirst = projectKey === "miadyDryCellBattery";
   $: hardwareLinks = project.hardwareLinks?.(params);
@@ -27,7 +42,11 @@
 </script>
 
 {#snippet settingsHeading()}
-  <div class="settings-heading"><h2>Part settings</h2><button type="button" on:click={onReset}>Reset</button></div>
+  <div class="settings-heading">
+    <h2>Part settings</h2>
+    <button class="undo-edit" type="button" disabled={!canUndo} on:click={onUndo}>Undo</button>
+    <button type="button" on:click={onReset}>Reset</button>
+  </div>
   <p class={`status ${statusVariant}`.trim()} role="status">{statusText}</p>
 {/snippet}
 
@@ -35,10 +54,7 @@
     <fieldset>
       <legend class="sr-only">Units</legend>
       <div class="field">
-        <span class="field-label">
-          <span>Dimension units</span>
-
-        </span>
+        <span class="field-label">Dimension units</span>
         <span class="segmented" role="radiogroup" aria-label="Dimension units">
           <input id="unitIn" name="unit" type="radio" value="in" checked={unit === "in"} on:change={() => onUnitChange("in")} />
           <label for="unitIn">Inch</label>
@@ -47,6 +63,7 @@
         </span>
       </div>
 
+      <label class="fine-steps"><input type="checkbox" bind:checked={$fineSteps} /> Fine adjustment · 0.01 {unit}</label>
       {#if isDxf}
         <label class="field" for="dxfDimensionsTop">
           <span class="field-label">
@@ -71,15 +88,16 @@
 <aside class="control-panel">
   {#if !batteryFirst}{@render settingsHeading()}{/if}
   <form class="controls" on:submit|preventDefault>
-    {#if !batteryFirst}{@render unitControls()}{/if}
+
     {#key projectKey}
-      {#each project.controlGroups as group, index}
-        <details class="setting-group" open={index === 0}>
+      {#each groups as group, index}
+        <details class="setting-group" open={index === 0 || group.fields.some(field => field.key === fieldIssue?.key)}>
           <summary>{group.title}</summary>
           <div class="setting-fields">
             {#each group.fields as field}
               <ControlField
                 {field}
+                issue={fieldIssue?.key === field.key ? fieldIssue.message : ""}
                 value={params[field.key]}
                 {unit}
                 {engine}
@@ -118,44 +136,46 @@
             {/if}
           </div>
         </details>
-        {#if batteryFirst && index === 0}
-          {@render settingsHeading()}
+        {#if index === 0}
+          {#if batteryFirst}{@render settingsHeading()}{/if}
           {@render unitControls()}
         {/if}
       {/each}
     {/key}
   </form>
 
-  {#if project.labelSpec}
-    <WrapLabelPanel {projectKey} {unit} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
-  {/if}
+  {#if !tourActive}
+    {#if project.labelSpec}
+      <WrapLabelPanel {projectKey} {unit} {canDownload} {project} {params} {engine} spec={labelSpec} onPreviewChange={onWrapPreviewChange} />
+    {/if}
 
-  {#if hardwareLinks}
-    <section class="hardware-links" aria-label="Battery case hardware">
-      <h2>Battery case hardware</h2>
-      <p>As an Amazon Associate I earn from qualifying purchases.</p>
-      <ul>
-        {#each hardwareLinks as link (link.href)}
-          <li>
-            <a class="affiliate-card" href={link.href} target="_blank" rel="sponsored noopener noreferrer">
-              <img src={link.image} alt="" width="96" height="76" loading="lazy" />
-              <span class="hardware-copy">
-                {link.label}
-                <small>Shop on Amazon (paid link)</small>
-              </span>
-            </a>
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {:else}
-    <AffiliateCards {projectKey} exportType={project.exportType || "stl"} />
-  {/if}
+    {#if hardwareLinks}
+      <section class="hardware-links" aria-label="Battery case hardware">
+        <h2>Battery case hardware</h2>
+        <p>As an Amazon Associate I earn from qualifying purchases.</p>
+        <ul>
+          {#each hardwareLinks as link (link.href)}
+            <li>
+              <a class="affiliate-card" on:click={() => track(projectKey, "affiliate", link.product)} href={link.href} target="_blank" rel="sponsored noopener noreferrer">
+                <img src={link.image} alt="" width="96" height="76" loading="lazy" />
+                <span class="hardware-copy">
+                  {link.label}
+                  <small>Shop on Amazon (paid link)</small>
+                </span>
+              </a>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {:else}
+      <AffiliateCards {params} {engine} {projectKey} exportType={project.exportType || "stl"} />
+    {/if}
 
-  {#if project.buildGuideUrl}
-    <p class="status"><a href={project.buildGuideUrl} target="_blank" rel="noopener"><u>Print and wiring guide</u></a></p>
+    {#if project.buildGuideUrl}
+      <p class="status"><a href={project.buildGuideUrl} target="_blank" rel="noopener"><u>Print and wiring guide</u></a></p>
+    {/if}
+    {@render children?.()}
   {/if}
-  {@render children?.()}
 </aside>
 
 <style>

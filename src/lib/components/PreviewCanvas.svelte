@@ -9,6 +9,9 @@
   export let projectKey;
   export let labelSpec = null;
   export let wrapSelection = null;
+  export let onResetView;
+  let lastTap;
+  let tapStart;
   export let onViewChange = () => {};
   export let onZoomChange = () => {};
   export let onHeadGasketDelete = () => {};
@@ -147,6 +150,8 @@
   function handlePointerDown(event) {
     if (event.button !== 0 || pointers.size >= 2) return;
     const first = pointers.size === 0;
+    tapStart = first ? event : null;
+    if (!first) lastTap = null;
     pointers.set(event.pointerId, event);
     canvas.setPointerCapture(event.pointerId);
     if (previewMode === "dxf") {
@@ -160,6 +165,7 @@
   }
 
   function handlePointerMove(event) {
+    if (tapStart && Math.hypot(event.clientX - tapStart.clientX, event.clientY - tapStart.clientY) > 6) tapStart = null;
     if (previewMode === "dxf" && pointers.has(event.pointerId)) {
       moveDrawingGesture(event);
       return;
@@ -190,6 +196,17 @@
 
   function handlePointerUp(event) {
     if (!pointers.delete(event.pointerId)) return;
+    if (tapStart && event.type === "pointerup" && event.timeStamp - tapStart.timeStamp < 400 &&
+        !(projectKey === "headGasket" && openingAt(event))) {
+      if (lastTap && lastTap.mesh === mesh && event.timeStamp - lastTap.time < 320 &&
+          Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 24) {
+        dragging = false;
+        drawingGesture = lastTap = null;
+        onResetView();
+        return;
+      }
+      lastTap = { mesh, time: event.timeStamp, x: event.clientX, y: event.clientY };
+    } else lastTap = null;
     if (previewMode === "dxf") {
       if (!dragMoved && projectKey === "headGasket" && drawingGesture?.mesh === mesh &&
           Math.hypot(event.clientX - drawingGesture.contact.clientX, event.clientY - drawingGesture.contact.clientY) < 5) {

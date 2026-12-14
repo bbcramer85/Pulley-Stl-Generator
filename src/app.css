@@ -2579,7 +2579,7 @@ label.field-label { pointer-events: auto; }
     display: none;
   }
 
-  .workspace:has(.control-panel .controls input[type="number"]:focus) .app-shell {
+  .workspace:has(.control-panel .controls input[type="number"]:focus) .app-shell:not(.stacked-designer) {
     gap: 8px;
     padding-block: 6px;
   }
@@ -2593,8 +2593,7 @@ label.field-label { pointer-events: auto; }
     padding-block: 10px;
   }
 
-  .control-panel:has(.controls input[type="number"]:focus) + .preview-panel .project-switcher,
-  .control-panel:has(.controls input[type="number"]:focus) + .preview-panel .metrics {
+  .control-panel:has(.controls input[type="number"]:focus) + .preview-panel .project-switcher {
     display: none;
   }
 
@@ -2865,4 +2864,44 @@ label.field-label { pointer-events: auto; }
   .workshop .rpm-sequence-view > .rpm-stage-svg {
     display: block; width: 100%; height: auto; min-height: 0; overflow: hidden;
   }
+}
+
+.preview-tools { display: flex; align-items: center; gap: 15px; order: 1; color: var(--teal-dark); font-size: .8rem; font-weight: 650; }
+.preview-tools button { min-height: 32px; }
+.model-toolbar .model-views { order: 2; }
+.model-toolbar :is(.battery-view-picker, .drawing-touch-hint, .gasket-edit-guide, .export-contents) { order: 3; }
+.export-contents { flex: 1 0 100%; font-size: .77rem; color: var(--muted); margin: 0; }
+.fine-steps { display: flex; align-items: center; gap: 8px; color: var(--teal-dark); font-size: .8rem; font-weight: 600; }
+.fine-steps input { accent-color: var(--teal-dark); }
+.settings-heading .undo-edit { margin-left: auto; }
+.undo-edit:disabled { opacity: .45; }
+.workshop .app-shell .expanded-preview[open] {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; position: fixed; inset: 0;
+  padding: 0; margin: auto; border: 0; background: white; color: inherit;
+  max-width: none; max-height: none; width: 100vw; height: 100dvh;
+}
+.expanded-preview::backdrop { background: #19332f; }
+.workshop .app-shell .expanded-preview #previewCanvas { height: 100%; min-height: 0; }
+.workshop .app-shell .expanded-preview .metrics { max-height: 25dvh; overflow-y: auto; }
+.tour-preview { display: grid; place-items: center; height: 100%; width: 100%; min-height: 0; overflow: hidden; background: #edf2f0; }
+.tour-preview img { height: 100%; width: 100%; min-height: 0; object-fit: contain; }
+.engine-tour { background: #e6e5e2; }
+.tour-card button { white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .tour-preview:not(.engine-tour) img { transition: transform 150ms ease-out; }
+  .tour-preview img.small-pulley { transform: scale(.78); }
+}
+@media (max-width: 900px) {
+  .stacked-designer .tour-preview { height: clamp(230px,min(92vw,52dvh),530px); }
+  .workshop .app-shell:has(.metrics details[open]) .preview-panel { overflow-y: auto; }
+}
+@media (max-width: 620px) {
+  .workshop-header { display: flex; justify-content: space-between; gap: 4px; }
+  .workshop-header .creator-meta { display: none; }
+  .workshop-header .tour-trigger { font-size: .76rem; font-weight: 650; color: white; min-height: 36px; padding: 0 4px; }
+  .workbar .task-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .model-toolbar .preview-tools { flex: 1 0 100%; justify-content: space-between; gap: 8px; }
+  .model-toolbar .drawing-touch-hint { font-size: .71rem; }
+  .model-toolbar .tool-picker { min-width: 0; }
+  .model-toolbar .tool-picker select { max-width: 100%; min-width: 0; }
 }

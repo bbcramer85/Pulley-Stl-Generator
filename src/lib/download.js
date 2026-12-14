@@ -48,7 +48,10 @@ export async function prepareModelDownload({ engine, project, params, mesh, unit
   }
 
   const suffix = mesh.fileSuffix ? `-${mesh.fileSuffix}` : "";
-  const fileName = `${project.filePrefix}-${cleanDimension}${unit}${suffix}.stl`;
+  const dimension = project.fileDimensionKey.endsWith("ToothCount")
+    ? String(fileDimensionValue) + "-teeth"
+    : cleanDimension + unit;
+  const fileName = `${project.filePrefix}-${dimension}${suffix}.stl`;
   const stlScale = 25.4;
   const exportResult = project.onePieceStl ? await createOnePieceStlMesh(mesh, { scale: stlScale }) : null;
   const exportMesh = exportResult?.mesh || (mesh.exportTriangles ? { triangles: mesh.exportTriangles } : mesh);

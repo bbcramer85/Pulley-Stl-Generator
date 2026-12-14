@@ -84,8 +84,8 @@ const parts = {
 
 const miadyPreviewParts = {
   assembly: "Assembled case",
-  cutaway: "Cutaway (battery installed)",
-  breakdown: "Assembly breakdown (lid off)",
+  cutaway: "Cutaway",
+  breakdown: "Print layout",
   body: "Body with integral floor",
   lid: "Snap terminal lid",
 };
@@ -159,7 +159,11 @@ function applySlaPreset(fieldKey, value, params) {
 
 function slaHardware(params) {
   const battery = slaBatteryPresets[params.batteryPreset]?.product;
-  return battery ? [battery, ...slaHardwareProducts] : slaHardwareProducts;
+  const [posts, button] = slaHardwareProducts;
+  const links = [{ ...posts, product: "Binding posts" }];
+  if (battery) links.unshift({ ...battery, product: "Battery" });
+  if (params.switchPosition !== "none") links.push({ ...button, product: "Switch" });
+  return links;
 }
 
 function length(key, label, hint, min, max, step = 0.1) {

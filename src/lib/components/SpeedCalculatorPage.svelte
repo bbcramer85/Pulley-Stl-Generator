@@ -1,8 +1,11 @@
 <script>
+  import { fineSteps, readSettings, saveSettings, track } from "../workshop.js";
   import MeasurementInput from "./MeasurementInput.svelte";
   import { onMount } from "svelte";
   import { driveSupplyAffiliateCards } from "../affiliates.js";
 
+  export let active;
+  export let onDesign;
   export let mode = "speed";
   export let phoneLayout = false;
   export let tourDriverDiameter = undefined;
@@ -28,6 +31,31 @@
     { type: "belt", id: "belt-1" },
     { type: "belt", id: "belt-2" },
   ];
+  let chosenBelt = "";
+  let pulleyType = "flatBeltPulley";
+  let desiredRpm = 50;
+  let solveFor = "driven";
+  let saveMessage = "";
+  const saved = readSettings("drive-" + mode);
+  if (Number.isInteger(saved.nextStageId) && saved.nextStageId > 0 && Number.isFinite(saved.n1)
+      && ["driver", "driven"].includes(saved.solveFor) && ["flatBeltPulley", "vBeltPulley"].includes(saved.pulleyType)
+      && Array.isArray(saved.belts) && Array.isArray(saved.straights) && Array.isArray(saved.stageOrder)
+      && saved.belts.concat(saved.straights).every(stage => stage && Number.isFinite(stage.driver) && Number.isFinite(stage.driven))
+      && saved.stageOrder.every(stage => stage && typeof stage.id === "string")) {
+    ({ n1, targetMin, targetMax, driveDia, driveUnit, belts, straights, stageOrder, nextStageId,
+      chosenBelt, pulleyType, desiredRpm, solveFor, showBeltTrain, showGearTrain, showIceCreamDisplay } = saved);
+    shaftSpacings = belts.map(() => 170);
+  }
+
+  $: settings = { n1, targetMin, targetMax, driveDia, driveUnit, belts, straights, stageOrder, nextStageId,
+    chosenBelt, pulleyType, desiredRpm, solveFor, showBeltTrain, showGearTrain, showIceCreamDisplay };
+  $: if (settings) saveMessage = "";
+
+  function saveDrive() {
+    saveMessage = saveSettings("drive-" + mode, settings)
+      ? "Saved on this device. This drive will reopen here." : "Device storage is unavailable.";
+  }
+
   const visibleAffiliateCount = 3;
   const affiliateRotationMs = 9000;
   let rotatingAffiliateCards = driveSupplyAffiliateCards.slice(0, visibleAffiliateCount);
@@ -71,7 +99,9 @@
 
   onMount(() => {
     rotateAffiliateCards();
-    const affiliateTimer = window.setInterval(rotateAffiliateCards, affiliateRotationMs);
+    const affiliateTimer = window.setInterval(() => {
+      if (active && !document.hidden) rotateAffiliateCards();
+    }, affiliateRotationMs);
 
     return () => {
       window.clearInterval(affiliateTimer);
@@ -551,6 +581,12 @@
   $: if (shaftSpacings.length !== belts.length) {
     shaftSpacings = belts.map((_, index) => shaftSpacings[index] ?? 170);
   }
+  $: selectedBelt = calc.beltStages.find(belt => belt.id === chosenBelt) ?? calc.beltStages[0];
+  // Changing just one diameter scales the final speed, including downstream gears.
+  $: required = selectedBelt && calc.valid && safe(desiredRpm)
+    ? selectedBelt[solveFor] * (solveFor === "driver" ? desiredRpm / calc.finalRpm : calc.finalRpm / desiredRpm)
+    : NaN;
+
   function updateBelt(index, key, value) {
     belts = belts.map((stage, stageIndex) =>
       stageIndex === index ? { ...stage, [key]: key === "twisted" ? value : Number(value) } : stage
@@ -609,6 +645,54 @@
   }
 </script>
 
+{#snippet driveTools()}
+  <div class="drive-tools">
+    <details>
+      <summary>Size and design pulleys</summary>
+      {#if selectedBelt}
+        <label>Belt stage
+          <select value={selectedBelt.id} on:change={event => chosenBelt = event.currentTarget.value}>
+            {#each calc.beltStages as belt}
+              <option value={belt.id}>Belt {belt.labelIndex} · {belt.driver} → {belt.driven} in</option>
+            {/each}
+          </select>
+        </label>
+        <label>Final RPM wanted
+          <input type="number" min="0.001" step="any" inputmode="decimal" bind:value={desiredRpm} />
+        </label>
+        <label>Calculate
+          <select bind:value={solveFor}><option value="driven">Driven diameter</option><option value="driver">Driver diameter</option></select>
+        </label>
+        {#if Number.isFinite(required) && required >= .0001}
+          <div class="solution">
+            <strong>{fmt(required, 4)} in</strong>
+            <button type="button" on:click={() => updateBelt(selectedBelt.sourceIndex, solveFor, Number(required.toFixed(8)))}>Apply to belt {selectedBelt.labelIndex}</button>
+          </div>
+        {:else}
+          <p role="alert">Enter positive speeds and diameters.</p>
+        {/if}
+        <label>Pulley style<select bind:value={pulleyType}>
+          <option value="flatBeltPulley">Flat belt</option><option value="vBeltPulley">V-belt</option>
+        </select></label>
+        <p class="hint">Check the outside diameter against the belt’s running diameter before printing.</p>
+        {#each ["driver", "driven"] as side}
+          {@const size = selectedBelt[side]}
+          <button type="button" disabled={!calc.valid || size < .75 || size > 32}
+            on:click={() => onDesign(size, pulleyType)}>Design {side} pulley · {fmt(size, 3)} in</button>
+        {/each}
+        {#if [selectedBelt.driver, selectedBelt.driven].some(d => d < .75 || d > 32)}
+          <p class="hint">Printable diameters range from 0.75 to 32 in.</p>
+        {/if}
+      {:else}
+        <p>Add a belt stage to size a pulley.</p>
+      {/if}
+    </details>
+    <button type="button" disabled={!calc.valid || (mode === "tractor" && !safe(driveDia))} on:click={saveDrive}>Save drive configuration</button>
+    {#if saveMessage}<p class="hint" role="status">{saveMessage}</p>{/if}
+    <label class="fine-steps"><input type="checkbox" bind:checked={$fineSteps} /> Fine adjustment · 0.01</label>
+  </div>
+{/snippet}
+
 {#if mode === "tractor"}
   {@const tractorStages = calc.orderedStages}
   {@const tractorShaftStart = 150}
@@ -640,6 +724,7 @@
         <div class="title-block">
           <h1>Tractor drive settings</h1>
         </div>
+        {@render driveTools()}
 
         <fieldset>
           <legend>Engine</legend>
@@ -666,12 +751,12 @@
             <div class="rpm-stage">
               <div class="stage-measurement">
                 <label for={`tractorBeltDriver${index}`}>Driver diameter</label>
-                <MeasurementInput id={`tractorBeltDriver${index}`} label="Driver diameter" value={belt.driver} min={0.0001}
+                <MeasurementInput id={`tractorBeltDriver${index}`} label="Driver diameter" unit="in" value={belt.driver} min={0.0001}
                   onValue={(value) => updateBelt(index, "driver", value)} />
               </div>
               <div class="stage-measurement">
                 <label for={`tractorBeltDriven${index}`}>Driven diameter</label>
-                <MeasurementInput id={`tractorBeltDriven${index}`} label="Driven diameter" value={belt.driven} min={0.0001}
+                <MeasurementInput id={`tractorBeltDriven${index}`} label="Driven diameter" unit="in" value={belt.driven} min={0.0001}
                   onValue={(value) => updateBelt(index, "driven", value)} />
               </div>
               <label class="rpm-stage-toggle" for={`tractorBeltTwist${index}`}>
@@ -913,9 +998,9 @@
 
           <section class="rpm-affiliate-rotator" aria-label="Recommended tractor drive supplies">
             <div class="rpm-affiliate-grid">
-              {#each rotatingAffiliateCards as card (card.href)}
-                <a class="rpm-affiliate-card" href={card.href} target="_blank" rel="sponsored noopener noreferrer" aria-label={card.aria}>
-                  <img src={card.image} alt={card.alt} />
+              {#each (active ? rotatingAffiliateCards : []) as card (card.href)}
+                <a class="rpm-affiliate-card" on:click={() => track(mode, "affiliate", card.text)} href={card.href} target="_blank" rel="sponsored noopener noreferrer" aria-label={card.aria}>
+                  <img loading="lazy" src={card.image} alt={card.alt} />
                   <span class="rpm-affiliate-copy">
                     <span class="rpm-affiliate-category">{card.category}</span>
                     <strong>{card.text}</strong>
@@ -936,6 +1021,7 @@
       <div class="title-block">
         <h1>Mixer drive settings</h1>
       </div>
+      {@render driveTools()}
 
       <fieldset>
         <legend>Belt Stages</legend>
@@ -951,12 +1037,12 @@
           <div class="rpm-stage">
             <div class="stage-measurement">
               <label for={`beltDriver${index}`}>Driver diameter</label>
-              <MeasurementInput id={`beltDriver${index}`} label="Driver diameter" value={belt.driver} min={0.0001}
+              <MeasurementInput id={`beltDriver${index}`} label="Driver diameter" unit="in" value={belt.driver} min={0.0001}
                 onValue={(value) => updateBelt(index, "driver", value)} />
             </div>
             <div class="stage-measurement">
               <label for={`beltDriven${index}`}>Driven diameter</label>
-              <MeasurementInput id={`beltDriven${index}`} label="Driven diameter" value={belt.driven} min={0.0001}
+              <MeasurementInput id={`beltDriven${index}`} label="Driven diameter" unit="in" value={belt.driven} min={0.0001}
                 onValue={(value) => updateBelt(index, "driven", value)} />
             </div>
             <label class="rpm-stage-toggle" for={`beltTwist${index}`}>
@@ -1378,9 +1464,9 @@
 
         <section class="rpm-affiliate-rotator" aria-label="Recommended drive supplies">
           <div class="rpm-affiliate-grid">
-            {#each rotatingAffiliateCards as card (card.href)}
-              <a class="rpm-affiliate-card" href={card.href} target="_blank" rel="sponsored noopener noreferrer" aria-label={card.aria}>
-                <img src={card.image} alt={card.alt} />
+            {#each (active ? rotatingAffiliateCards : []) as card (card.href)}
+              <a class="rpm-affiliate-card" on:click={() => track(mode, "affiliate", card.text)} href={card.href} target="_blank" rel="sponsored noopener noreferrer" aria-label={card.aria}>
+                <img loading="lazy" src={card.image} alt={card.alt} />
                 <span class="rpm-affiliate-copy">
                   <span class="rpm-affiliate-category">{card.category}</span>
                   <strong>{card.text}</strong>
@@ -1395,3 +1481,15 @@
   </div>
 </section>
 {/if}
+
+<style>
+  .drive-tools { display: grid; gap: 9px; font-size: .83rem; }
+  .drive-tools details { padding: 9px 10px; border-radius: 6px; background: #edf5f1; }
+  .drive-tools summary { color: var(--teal-dark); font-weight: 750; cursor: pointer; }
+  .drive-tools details label, .solution { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 10px 0; }
+  .drive-tools select, .drive-tools input[type=number] { min-width: 0; width: 54%; border-radius: 4px; background: white; border: 1px solid var(--line-strong); padding: 6px; }
+  .drive-tools button { color: var(--teal-dark); font-weight: 700; border-radius: 6px; border: 1px solid var(--line-strong); padding: 7px 10px; }
+  .drive-tools details > button { width: 100%; margin-top: 6px; background: white; }
+  .drive-tools .solution button { background: var(--teal-dark); color: white; }
+  .drive-tools button:disabled { opacity: .5; }
+</style>

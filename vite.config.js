@@ -4,7 +4,7 @@ import { counterFilePath, createCounterHandler, createCounterStore } from "./ser
 
 function localCounters() {
   const install = (server) => {
-    const handleCounters = createCounterHandler(createCounterStore(counterFilePath()));
+    const handleCounters = createCounterHandler(createCounterStore(counterFilePath()), { localPreview: true });
     server.middlewares.use(async (request, response, next) => {
       if (!await handleCounters(request, response)) next();
     });

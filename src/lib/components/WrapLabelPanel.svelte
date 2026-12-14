@@ -7,6 +7,11 @@
 
   export let spec = null;
   export let projectKey;
+  export let project;
+  export let params;
+  export let engine;
+  export let canDownload;
+  let kitDownload = null;
   export let unit;
   export let onPreviewChange = () => {};
 
@@ -22,11 +27,13 @@
 
   $: selected = labelDesigns[design];
   $: layout = spec ? labelPrintLayout(spec, paper, design, Boolean(scan)) : null;
-  $: downloadSettings = { spec, design, paper, scan, projectKey };
+  $: downloadSettings = { spec, design, paper, scan, projectKey, project, params, engine, unit };
   $: if (downloadSettings) clearLabelDownload();
   $: onPreviewChange(showLabel ? { design, scan } : null);
 
   function clearLabelDownload() {
+    releaseDownload(kitDownload);
+    kitDownload = null;
     releaseDownload(labelDownload);
     labelDownload = null;
     message = "";
@@ -37,6 +44,29 @@
     design = event.currentTarget.value;
     scan = undefined;
     showLabel = true;
+  }
+
+  async function downloadKit() {
+    if (!spec || busy || !canDownload) return;
+    const request = downloadSettings;
+    busy = true;
+    failed = false;
+    message = "Preparing the case, lid and label…";
+    try {
+      const { makeBatteryKit } = await import("../battery-kit.js");
+      const file = await makeBatteryKit(request);
+      if (destroyed || request !== downloadSettings) return;
+      const name = "dry-cell-" + params.batteryPreset + "-" + params.switchPosition + ".zip";
+      kitDownload = createDownload(file, name, projectKey);
+      startDesktopDownload(kitDownload);
+      message = "Project ZIP ready to save.";
+    } catch (error) {
+      if (destroyed || request !== downloadSettings) return;
+      failed = true;
+      message = error.message || "Unable to prepare this project.";
+    } finally {
+      busy = false;
+    }
   }
 
   async function downloadLabel() {
@@ -66,6 +96,7 @@
 
   onDestroy(() => {
     destroyed = true;
+    releaseDownload(kitDownload);
     releaseDownload(labelDownload);
   });
 </script>
@@ -125,6 +156,15 @@
     <button class="primary-action label-download" type="button" disabled={!spec || busy} on:click={downloadLabel}>
       {busy ? "Preparing label…" : "Download label PDF"}
     </button>
+  {/if}
+  <h2>Complete project</h2>
+  <p class="hint">Includes separate body and lid STLs, the selected wrap PDF and assembly instructions.</p>
+  {#if kitDownload}
+    <a class="primary-action save-file" href={kitDownload.url} download={kitDownload.fileName}
+      on:click={() => recordDownload(projectKey)}>Save project ZIP</a>
+  {:else}
+    <button type="button" class="primary-action label-download" disabled={busy || !spec || !canDownload}
+      on:click={downloadKit}>Download complete project ZIP</button>
   {/if}
   {#if message}
     <p class:warning={failed} class="status" role="status">{message}</p>

@@ -1,4 +1,5 @@
 <script>
+  import { fineSteps } from "../workshop.js";
   export let id;
   export let label;
   export let value;
@@ -9,7 +10,7 @@
   export let onValue = () => {};
 
   let input;
-  const increment = 0.125;
+  $: increment = $fineSteps && unit !== "rpm" ? 0.01 : 0.125;
 
   function changeBy(delta) {
     const current = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : 0;
@@ -30,7 +31,7 @@
 
 <span class="measurement-input">
   <input bind:this={input} {id} name={id} type="number" inputmode="decimal" enterkeyhint="done"
-    {min} {max} step="any" {disabled} bind:value on:input={(event) => onValue(event.currentTarget.value)} on:keydown={handleKey} />
+    {min} {max} step="any" {disabled} bind:value on:input={(event) => onValue(event.currentTarget.value, Boolean(event.inputType))} on:keydown={handleKey} />
   {#if unit}<span class="measurement-unit">{unit}</span>{/if}
   <span class="step-buttons">
     <button type="button" aria-label={"Increase " + label} {disabled} on:click={() => changeBy(increment)}>▴</button>

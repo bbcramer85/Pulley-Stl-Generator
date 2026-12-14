@@ -10,6 +10,7 @@
   } from "../state/control-utils.js";
 
   export let field;
+  export let issue = "";
   export let value;
   export let unit;
   export let engine;
@@ -21,9 +22,9 @@
   $: unitLabel = fieldUnitLabel(field, unit, engine);
   $: hint = typeof field.hint === "function" ? field.hint(unit) : field.hint;
 
-  function changeNumber(rawValue) {
+  function changeNumber(rawValue, typing) {
     const nextValue = parseControlValue(rawValue, field, unit, engine, value);
-    onFieldChange(field.key, nextValue);
+    onFieldChange(field.key, nextValue, typing);
   }
 
   function handleToggle(event) {
@@ -37,6 +38,7 @@
   }
 </script>
 
+<div class="field-container" class:invalid-field={issue}>
 {#if field.segmented}
   <div class="field-options">
     <span class="field-label" id={field.key + "Label"}>
@@ -106,7 +108,7 @@
         step={bounds.step}
         value={displayValue}
         disabled={!active}
-        on:input={(event) => changeNumber(event.currentTarget.value)}
+        on:input={(event) => changeNumber(event.currentTarget.value, Boolean(event.inputType))}
         on:keydown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
         }}
@@ -119,7 +121,13 @@
 </label>
 {/if}
 
+{#if issue}<p class="field-error" role="alert">{issue}</p>{/if}
+</div>
+
 <style>
+  .field-container { display: contents; }
+  .invalid-field :global(.field), .invalid-field :global(.field-options) { padding: 6px; border-left: 3px solid #aa3f21; background: #fff5f0; }
+  .field-error { margin: 0; color: #91341e; font-size: .8rem; }
   .field-options {
     display: grid;
     gap: 6px;

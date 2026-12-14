@@ -1,6 +1,10 @@
 import { isCounterPage } from "./counter-pages.js";
 
 const pages = new Map();
+let batteryChoice;
+export function setBatteryChoice(params) {
+  batteryChoice = params.batteryPreset + "-" + params.switchPosition;
+}
 
 function pageState(pageKey) {
   if (!isCounterPage(pageKey)) return null;
@@ -32,9 +36,18 @@ async function updateCounts(pageKey, event) {
   const page = pageState(pageKey);
   if (!page) return;
   try {
+    const headers = { "X-Counter-Event": "1" };
+    if (event === "visit" && typeof window !== "undefined") {
+      headers["X-Workshop-Device"] = window.matchMedia("(max-width: 900px), (pointer: coarse)").matches ? "mobile" : "desktop";
+    }
+    if (event === "download" && !page.converted) {
+      page.converted = true;
+      headers["X-First-Download"] = "1";
+      if (pageKey === "miadyDryCellBattery" && batteryChoice) headers["X-Battery-Choice"] = batteryChoice;
+    }
     const response = await fetch(`/api/counts/${encodeURIComponent(pageKey)}/${event}`, {
       method: "POST",
-      headers: { "X-Counter-Event": "1" },
+      headers,
       credentials: "same-origin",
       cache: "no-store",
       keepalive: true,

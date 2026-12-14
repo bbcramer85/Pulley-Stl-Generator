@@ -1,23 +1,25 @@
 <script>
   import { onMount, tick } from "svelte";
   import { catalogPartMs, catalogPreviewMs } from "./lib/tour-timing.js";
+  import Catalog from "./lib/components/Catalog.svelte";
+  import { projectLinks, readSettings, saveSettings, restorePart, track } from "./lib/workshop.js";
   import ControlPanel from "./lib/components/ControlPanel.svelte";
   import MetricPills from "./lib/components/MetricPills.svelte";
   import PreviewCanvas from "./lib/components/PreviewCanvas.svelte";
   import CreatorCard from "./lib/components/CreatorCard.svelte";
-  import { recordDownload, recordVisit } from "./lib/site-counts.js";
+  import { recordDownload, recordVisit, setBatteryChoice } from "./lib/site-counts.js";
   import SpeedCalculatorPage from "./lib/components/SpeedCalculatorPage.svelte";
   import SiteTotals from "./lib/components/SiteTotals.svelte";
   import HitAndMissPage from "./lib/components/HitAndMissPage.svelte";
   import { createDownload, isBlockingWarning, prepareModelDownload, releaseDownload, startDesktopDownload } from "./lib/download.js";
   import { legacy } from "./lib/legacy.js";
   import { cloneDefaults, createProjectConfigs, projectCategoryForKey, projectKeysByCategory, projectOrder } from "./lib/projects.js";
-  import { applyLinkedPreset, normalizeParams } from "./lib/state/control-utils.js";
+  import { applyLinkedPreset, formatControlValue, inputBounds, isFieldActive, normalizeParams } from "./lib/state/control-utils.js";
 
   const engine = legacy();
-  let viewportWidth;
+  let viewportWidth = window.innerWidth;
   const projectConfigs = createProjectConfigs();
-  const initialParams = Object.fromEntries(projectOrder.map((key) => [key, cloneDefaults(projectConfigs[key])]));
+  const initialParams = Object.fromEntries(projectOrder.map((key) => [key, restorePart(key, projectConfigs[key])]));
   const defaultMeshView = {
     panX: 0,
     panY: 0,
@@ -25,9 +27,100 @@
     rotZ: 0.72,
     zoom: 1,
   };
-  const batteryProjectHashes = {
-    miadyDryCellBattery: "#vintage-dry-cell",
-  };
+  const batteryKey = "miadyDryCellBattery";
+  const historyByProject = {};
+  let undoStack = [];
+  let lastEdit;
+  let fieldIssue;
+  let expanded = false;
+  let copyText = "Copy link";
+  let copyTimer;
+  let tourOrigin;
+  let engineFrame = "gear";
+  let engineEntry = "";
+  let motionEnabled = false;
+  const engineViews = ["gear", "cutaway", "exploded"];
+  let engineIndex = 0;
+  let activeDrive = "speed";
+  let previewPanel;
+  let expandButton;
+
+  async function copyProjectLink() {
+    const url = new URL(location.href);
+    url.hash = projectLinks[projectKey];
+    try {
+      await navigator.clipboard.writeText(url.href);
+      copyText = "Link copied";
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => copyText = "Copy link", 1900);
+    } catch {
+      window.prompt("Copy this part link", url.href);
+    }
+  }
+
+  function remember() {
+    if (warnings.some(isBlockingWarning)) return;
+    saveSettings(projectKey, {
+      params: paramsByProject[projectKey],
+      deleted: projectKey === "headGasket" ? deletedFeatures : [],
+    });
+    saveSettings("preferences", { unit });
+  }
+
+  function checkpoint(key, typing = false) {
+    const now = Date.now();
+    if (!typing || lastEdit?.key !== key || now - lastEdit.time > 900) {
+      undoStack = [...undoStack.slice(-19), { params: paramsByProject[projectKey], deletedFeatures, unit }];
+    }
+    lastEdit = typing ? { key, time: now } : null;
+  }
+
+  function undoEdit() {
+    const prior = undoStack.at(-1);
+    if (!prior) return;
+    undoStack = undoStack.slice(0, -1);
+    lastEdit = null;
+    paramsByProject[projectKey] = prior.params;
+    if (projectKey === "headGasket") deletedFeatures = prior.deletedFeatures;
+    unit = prior.unit;
+    applyDefaultPreviewView(projectKey);
+    rebuild(prior.params);
+    remember();
+  }
+
+  function changeProject(key) {
+    if (!tourActive) historyByProject[projectKey] = undoStack;
+    undoStack = historyByProject[key] ?? [];
+    lastEdit = null;
+    projectKey = key;
+    if (expanded) previewPanel?.close();
+    expanded = false;
+    copyText = "Copy link";
+    tick().then(() => {
+      for (const el of document.querySelectorAll(".workshop,.control-panel,.metrics")) el.scrollTop = 0;
+    });
+  }
+
+  function designPulley(diameter, type) {
+    workspace = "models";
+    writeLocation(type);
+    changeProject(type);
+    applyDefaultPreviewView(type);
+    unit = "in";
+    const key = type === "flatBeltPulley" ? "diameter" : "vOuterDiameter";
+    checkpoint(key);
+    const params = { ...paramsByProject[type], [key]: diameter };
+    paramsByProject[type] = params;
+    rebuild(params, { projectKey: type, fieldKey: key });
+    remember();
+  }
+
+  function toggleExpanded() {
+    expanded = !expanded;
+    if (expanded) previewPanel.showModal();
+    else previewPanel.close();
+  }
+
   const projectPreviewViews = {
     speedReductionBracket: {
       rotX: 0,
@@ -44,9 +137,11 @@
   let projectKey = "flatBeltPulley";
   let workspace = "models";
   let countersReady = false;
-  let unit = "in";
+  let unit = readSettings("preferences").unit === "mm" ? "mm" : "in";
   let paramsByProject = initialParams;
-  let deletedFeatures = [];
+  const savedOpenings = readSettings("headGasket").deleted;
+  let deletedFeatures = Array.isArray(savedOpenings) ? savedOpenings.filter(item =>
+    ["slot", "bolt"].includes(item?.type) && Number.isInteger(item.index) && item.index >= 0) : [];
   let mesh = null;
   let derived = null;
   let warnings = [];
@@ -65,7 +160,7 @@
     { workspace: "tractor", title: "Tractor drive", hint: "Calculate wheel RPM and ground speed." },
     { workspace: "hit-and-miss", title: "Hit & Miss Engine Model", hint: "Explore the engine and download the complete print kit." },
   ];
-  let tourStops = catalogTour;
+  const tourStops = catalogTour;
   const firstTourKey = "workshop-catalog-tour-seen";
   let tourStep = -1;
   let tourSeen = false;
@@ -83,13 +178,24 @@
     showDxfDimensions: false,
   };
 
+  $: tourActive = tourStep >= 0;
   $: activeProject = projectConfigs[projectKey];
   $: phoneLayout = viewportWidth <= 620;
+  $: tapToSave = viewportWidth <= 900 || matchMedia("(pointer: coarse)").matches;
   $: previewTitle = activeProject.exportType === "dxf" ? "Drawing preview" : "Model preview";
   $: activeParams = tourPartParams ?? paramsByProject[projectKey];
+  $: if (projectKey === batteryKey && !tourActive) setBatteryChoice(activeParams);
   $: labelSpec = derived ? activeProject.labelSpec?.(derived) : null;
   $: engine.setUnit(unit);
-  $: metricRows = derived ? activeProject.metrics(derived, unit) : [];
+  $: metricRows = measurementRows(activeProject, projectKey, activeParams, derived, unit);
+  function measurementRows(project, key, params, dimensions, displayUnit) {
+    if (!dimensions) return [];
+    const rows = project.metrics(dimensions, displayUnit);
+    if (key === "flatBeltPulley") {
+      rows.unshift(["Diameter", formatDimension(params.diameter)], ["Width", formatDimension(params.overallWidth)]);
+    }
+    return rows;
+  }
   $: blockingWarnings = warnings.filter(isBlockingWarning);
   $: canDownload = Boolean(mesh) && blockingWarnings.length === 0 && !isExporting;
   $: statusVariant =
@@ -108,15 +214,10 @@
   $: if (workspace === "speed") speedOpened = true;
   $: if (workspace === "tractor") tractorOpened = true;
   $: counterPageKey = countersReady && tourStep < 0 ? (projectKeysByCategory[workspace] ? projectKey : workspace) : null;
-  $: if (countersReady && designing && rebuildVersion === 0) {
-    rebuild(paramsByProject[projectKey], { projectKey });
-    fitDxfPreviewAfterLayout(projectConfigs[projectKey]);
-  }
-
   function alignProjectToWorkspace(nextWorkspace = workspace) {
     const projectKeys = projectKeysByCategory[nextWorkspace];
     if (!projectKeys || projectKeys.includes(projectKey)) return false;
-    projectKey = projectKeys[0];
+    changeProject(projectKeys[0]);
     return true;
   }
 
@@ -129,6 +230,7 @@
     const project = projectConfigs[key];
     if (!project) return;
     const version = ++rebuildVersion;
+    fieldIssue = null;
     releaseDownload(modelDownload);
     modelDownload = null;
     if (options.clearStatus !== false) {
@@ -141,7 +243,28 @@
       const raw = normalizeParams(key, nextParams, unit, deletedFeatures);
       const validated = project.validate(raw);
       warnings = validated.warnings;
-      if (batteryProjectHashes[key] && warnings.some(isBlockingWarning)) {
+      const fields = project.controlGroups.flatMap(group => group.fields);
+      const outside = fields.find(field => {
+        const value = nextParams[field.key];
+        return typeof value === "number" && isFieldActive(field, nextParams) &&
+          (value < field.min - 1e-8 || value > field.max + 1e-8);
+      });
+      if (outside) {
+        const bounds = inputBounds(outside, unit, engine);
+        const message = outside.label + " must be between " + bounds.min + " and " + bounds.max + " " + (outside.unit ?? unit) + ".";
+        fieldIssue = { key: outside.key, message };
+        warnings = [message, ...warnings];
+      } else if (warnings.some(isBlockingWarning) && options.fieldKey) {
+        const field = fields.find(item => item.key === options.fieldKey);
+        if (field) {
+          const before = undoStack.at(-1)?.params[field.key];
+          const restore = typeof before === "number" && !project.validate({ ...raw, [field.key]: before }).warnings.some(isBlockingWarning);
+          fieldIssue = { key: field.key, message: restore
+            ? "Try " + formatControlValue(before, field, unit, engine) + " " + (field.unit ?? unit) + " to restore the previous fit."
+            : warnings.find(isBlockingWarning) };
+        }
+      }
+      if (outside || (key === batteryKey && warnings.some(isBlockingWarning))) {
         mesh = null;
         derived = null;
         return;
@@ -166,6 +289,11 @@
     function showReadyMesh(result) {
       mesh = result;
       derived = result.derived;
+      if (options.fieldKey === "part" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        tick().then(() => document.querySelector("#previewCanvas")?.animate(
+          [{ opacity: .25, transform: "scale(.965)" }, { opacity: 1, transform: "scale(1)" }],
+          { duration: 320, easing: "ease-out" }));
+      }
     }
 
     function handleGenerationError(error) {
@@ -174,7 +302,7 @@
       warnings = [
         project.exportType === "dxf"
           ? "Unable to generate this drawing. Try reducing hole, slot, or bore sizes."
-          : batteryProjectHashes[key]
+          : key === batteryKey
             ? "Unable to generate the battery enclosure. Try restoring the default dimensions."
             : "Unable to generate this geometry. Try reducing spoke curve, spoke width, or radius.",
       ];
@@ -211,22 +339,24 @@
   }
 
   function handleProjectChange(nextProjectKey) {
-    if (!projectConfigs[nextProjectKey] || nextProjectKey === projectKey) {
+    if (!projectConfigs[nextProjectKey]) return;
+    if (nextProjectKey === projectKey) {
       rebuild();
       fitDxfPreviewAfterLayout(activeProject);
       return;
     }
     const nextProject = projectConfigs[nextProjectKey];
     workspace = projectCategoryForKey(nextProjectKey);
-    const hash = batteryProjectHashes[nextProjectKey] || (workspace === "gaskets" ? "#gaskets" : "");
-    window.history.replaceState(null, "", window.location.pathname + window.location.search + hash);
-    projectKey = nextProjectKey;
+    writeLocation(nextProjectKey);
+    changeProject(nextProjectKey);
     applyDefaultPreviewView(nextProjectKey);
     rebuild(paramsByProject[nextProjectKey], { projectKey: nextProjectKey });
     fitDxfPreviewAfterLayout(nextProject);
   }
 
-  function handleFieldChange(fieldKey, value) {
+  function handleFieldChange(fieldKey, value, typing = false) {
+    if (activeParams[fieldKey] === value) return;
+    checkpoint(fieldKey, typing);
     let nextParams = {
       ...activeParams,
       [fieldKey]: value,
@@ -241,18 +371,22 @@
     if (activeProject.previewParts && (fieldKey === "part" || (fieldKey === "switchPosition" && nextParams.part === "assembly"))) {
       applyDefaultPreviewView(projectKey);
     }
-    rebuild(nextParams);
+    rebuild(nextParams, { fieldKey });
+    remember();
     fitDxfPreviewAfterLayout(activeProject);
   }
 
   function handleUnitChange(nextUnit) {
+    lastEdit = null;
     if (!engine.unitOptions[nextUnit] || nextUnit === unit) return;
     unit = nextUnit;
+    saveSettings("preferences", { unit });
     rebuild(activeParams);
     fitDxfPreviewAfterLayout(activeProject);
   }
 
   function handleReset() {
+    checkpoint("reset");
     const nextParams = cloneDefaults(activeProject);
     unit = "in";
     if (projectKey === "headGasket") deletedFeatures = [];
@@ -266,6 +400,7 @@
       showDxfDimensions: false,
     };
     rebuild(nextParams);
+    remember();
     fitDxfPreviewAfterLayout(activeProject);
   }
 
@@ -313,12 +448,16 @@
 
   function handleHeadGasketDelete(target) {
     if (!mesh?.hitTargets?.includes(target)) return;
+    checkpoint("opening");
     deletedFeatures = [...deletedFeatures, { type: target.type, index: target.index }];
     rebuild(activeParams);
+    remember();
   }
 
   function undoGasketRemoval() {
+    checkpoint("restore");
     deletedFeatures = deletedFeatures.slice(0, -1);
+    remember();
     rebuild(activeParams);
   }
 
@@ -341,53 +480,46 @@
     };
   }
 
-  function syncWorkspaceFromHash(event) {
-    if (event) stopWorkshopTour();
-    const previousProjectKey = projectKey;
-    if (window.location.hash === "#hit-and-miss") {
-      workspace = "hit-and-miss";
-      return;
-    }
-    if (["#calculator", "#rpm-calculator"].includes(window.location.hash)) {
-      workspace = "speed";
-      return;
-    }
-    if (window.location.hash === "#tractor") {
-      workspace = "tractor";
-      return;
-    }
+  const workspaceHashes = { speed: "rpm-calculator", tractor: "tractor", "hit-and-miss": "hit-and-miss" };
 
-    let hash = window.location.hash;
-    if (hash === "#miady-dry-cell") {
-      hash = batteryProjectHashes.miadyDryCellBattery;
-      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
+  function writeLocation(key = projectKey) {
+    if (tourStep >= 0) return;
+    const hash = workspaceHashes[workspace] ?? projectLinks[key];
+    window.history.replaceState(null, "", location.pathname + location.search + "#" + hash);
+  }
+
+  function syncWorkspaceFromHash(event) {
+    const hash = location.hash.slice(1);
+    if (event) stopWorkshopTour(false, true);
+    engineEntry = "";
+    const aliases = { "miady-dry-cell": "miadyDryCellBattery", gaskets: "headGasket" };
+    const linked = Object.keys(projectLinks).find(key => projectLinks[key] === hash);
+    const tool = Object.keys(workspaceHashes).find(key => workspaceHashes[key] === hash);
+    if (tool || hash === "calculator") {
+      setWorkspace(tool ?? "speed");
+      return;
     }
-    workspace = hash === "#gaskets" ? "gaskets" : "models";
-    const linkedProject = Object.keys(batteryProjectHashes).find((key) => batteryProjectHashes[key] === hash);
-    if (linkedProject) projectKey = linkedProject;
-    alignProjectToWorkspace();
-    if (projectKey !== previousProjectKey) {
-      applyDefaultPreviewView(projectKey);
-      if (event) {
-        rebuild(paramsByProject[projectKey], { projectKey });
-        fitDxfPreviewAfterLayout(projectConfigs[projectKey]);
-      }
-    }
+    const key = linked || (Object.hasOwn(aliases, hash) ? aliases[hash] : "flatBeltPulley");
+    workspace = projectCategoryForKey(key);
+    if (projectKey !== key) changeProject(key);
+    applyDefaultPreviewView(key);
+    rebuild(paramsByProject[key], { projectKey: key });
+    if (hash && !linked) writeLocation();
   }
 
   function setWorkspace(nextWorkspace) {
-    const previousProjectKey = projectKey;
+    if (expanded && !projectKeysByCategory[nextWorkspace]) {
+      previewPanel?.close();
+      expanded = false;
+    }
+    engineEntry = "";
     workspace = nextWorkspace;
-    alignProjectToWorkspace(nextWorkspace);
-    const workspaceHashes = { speed: "#rpm-calculator", tractor: "#tractor", gaskets: "#gaskets", "hit-and-miss": "#hit-and-miss" };
-    const nextHash = workspaceHashes[nextWorkspace] ?? batteryProjectHashes[projectKey] ?? "";
-    const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
-    window.history.replaceState(null, "", nextUrl);
-    if (projectKey !== previousProjectKey) {
+    if (!tourActive && ["speed", "tractor"].includes(workspace)) activeDrive = workspace;
+    if (alignProjectToWorkspace(nextWorkspace) || (projectKeysByCategory[workspace] && !mesh)) {
       applyDefaultPreviewView(projectKey);
       rebuild(paramsByProject[projectKey], { projectKey });
-      fitDxfPreviewAfterLayout(projectConfigs[projectKey]);
     }
+    writeLocation();
   }
 
   function clearTourStep() {
@@ -395,69 +527,77 @@
     clearTimeout(exampleTimer);
     tourFade?.cancel();
     tourDiameter = undefined;
-    if (tourPartParams) {
-      tourPartParams = null;
-      rebuild(paramsByProject[projectKey]);
-    }
+    tourPartParams = null;
   }
 
-  function stopWorkshopTour() {
+  function stopWorkshopTour(completed = false, navigating = false) {
     clearTimeout(cueTimer);
     startCue = false;
     if (tourStep < 0) return;
+    const stop = tourStops[tourStep];
+    track(stop.project ?? stop.workspace, completed === true ? "complete" : "exit");
     clearTourStep();
     tourStep = -1;
-  }
-
-  function showTourDiameter(diameter) {
-    tourDiameter = diameter;
-    if (tourStops[tourStep]?.project === "flatBeltPulley") {
-      tourPartParams = { ...cloneDefaults(projectConfigs.flatBeltPulley), diameter };
-      rebuild(tourPartParams);
-    }
+    const destination = completed ? tourOrigin : stop;
+    engineEntry = completed !== true && stop.workspace === "hit-and-miss" ? engineFrame : "";
+    if (destination.project) changeProject(destination.project);
+    else changeProject(tourOrigin.base);
+    workspace = destination.workspace;
+    if (navigating) return;
+    if (["speed", "tractor"].includes(workspace)) activeDrive = workspace;
+    applyDefaultPreviewView(projectKey);
+    rebuild(paramsByProject[projectKey], { projectKey });
+    writeLocation();
   }
 
   async function showTourStep(step) {
     clearTourStep();
     tourStep = step;
     const stop = tourStops[step];
-    if (stop.project && projectKey !== stop.project) handleProjectChange(stop.project);
-    else setWorkspace(stop.workspace);
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dwellMs = stop.project ? catalogPartMs : catalogPreviewMs;
-    if (stop.project === "flatBeltPulley" || stop.workspace === "speed") {
-      showTourDiameter(reducedMotion ? 7 : 5);
-      if (!reducedMotion) exampleTimer = setTimeout(() => showTourDiameter(7), dwellMs / 2);
+    workspace = stop.workspace;
+    if (stop.project) {
+      projectKey = stop.project;
+      tourPartParams = cloneDefaults(projectConfigs[projectKey]);
+      if (stop.project === "flatBeltPulley" && motionEnabled) {
+        tourPartParams.diameter = 5;
+        exampleTimer = setTimeout(() => tourPartParams = { ...tourPartParams, diameter: 7 }, catalogPartMs / 2);
+      }
+    }
+    const motion = motionEnabled;
+    if (workspace === "speed" && motion) {
+      for (const name of engineViews) {
+        const image = new Image();
+        image.src = "./catalog/" + name + "-motion.webp";
+      }
+      tourDiameter = 5;
+      exampleTimer = setTimeout(() => tourDiameter = 7, catalogPreviewMs / 2);
     }
     await tick();
     if (tourStep !== step) return;
-    if (!reducedMotion) {
-      const preview = document.querySelector(".app-shell .preview-panel, .calculator-shell:not([hidden]) .rpm-output, .engine-shell");
-      tourFade = preview?.animate([{ opacity: 0.85 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
+    if (motion) {
+      const preview = document.querySelector(".tour-preview, .calculator-shell:not([hidden]) .rpm-output");
+      tourFade = preview?.animate([{ opacity: 0.8 }, { opacity: 1 }], { duration: 120 });
     }
-    if (stop.workspace === "hit-and-miss") {
-      // A stalled iframe must not strand the visitor at the end of the tour.
-      tourTimer = setTimeout(finishEngineStop, 45000);
+    if (workspace === "hit-and-miss") {
+      engineIndex = 0;
+      engineFrame = engineViews[0];
+      tourTimer = setTimeout(advanceEngine, catalogPreviewMs);
     } else {
-      tourTimer = setTimeout(() => showTourStep(step + 1), dwellMs);
+      tourTimer = setTimeout(() => showTourStep(step + 1), stop.project ? catalogPartMs : catalogPreviewMs);
     }
   }
 
-  function finishEngineStop() {
-    if (tourStops[tourStep]?.workspace !== "hit-and-miss") return;
+  function advanceEngine() {
+    if (++engineIndex < engineViews.length) {
+      engineFrame = engineViews[engineIndex];
+      tourTimer = setTimeout(advanceEngine, catalogPreviewMs);
+      return;
+    }
     const restoreFocus = document.activeElement?.closest(".tour-card");
-    stopWorkshopTour();
-    if (projectKey === "flatBeltPulley") setWorkspace("models");
-    else handleProjectChange("flatBeltPulley");
-    if (restoreFocus) tick().then(() => partPicker?.focus());
-    startCue = true;
-    cueTimer = setTimeout(() => { startCue = false; }, 5000);
-  }
-
-  function holdStaticEngine() {
-    if (tourStops[tourStep]?.workspace !== "hit-and-miss") return;
-    clearTimeout(tourTimer);
-    tourTimer = setTimeout(finishEngineStop, catalogPreviewMs);
+    stopWorkshopTour(true);
+    if (restoreFocus) tick().then(() => (partPicker ?? tourTrigger)?.focus());
+    startCue = Boolean(tourOrigin.project);
+    cueTimer = setTimeout(() => startCue = false, 5000);
   }
 
   function toggleWorkshopTour() {
@@ -465,12 +605,24 @@
     startWorkshopTour();
   }
 
-  function startWorkshopTour(landingKey = "flatBeltPulley") {
+  function startWorkshopTour() {
     stopWorkshopTour();
+    motionEnabled = !matchMedia("(prefers-reduced-motion: reduce)").matches;
     tourSeen = true;
     try { localStorage.setItem(firstTourKey, "1"); } catch { /* Storage is optional. */ }
-    const landing = catalogTour.find(stop => (stop.project ?? stop.workspace) === landingKey);
-    tourStops = landing && landing.workspace !== "hit-and-miss" ? [landing, ...catalogTour.filter(stop => stop !== landing)] : catalogTour;
+    tourOrigin = { workspace, project: projectKeysByCategory[workspace] ? projectKey : null, base: projectKey };
+    historyByProject[projectKey] = undoStack;
+    undoStack = [];
+    track(tourOrigin.project ?? workspace, "start");
+    ++rebuildVersion;
+    releaseDownload(modelDownload);
+    modelDownload = null;
+    mesh = null;
+    derived = null;
+    warnings = [];
+    statusOverride = "";
+    fieldIssue = null;
+    document.querySelector(".workshop").scrollTop = 0;
     showTourStep(0);
   }
 
@@ -483,11 +635,12 @@
     try { tourSeen = localStorage.getItem(firstTourKey) === "1"; } catch { /* Storage is optional. */ }
     const events = ["pointerdown", "click", "keydown", "focusin", "input", "change", "wheel"];
     for (const name of events) document.addEventListener(name, handleTourInteraction, { capture: true, passive: true });
+    const directVisit = Boolean(location.hash);
     const startOnFirstVisit = () => {
-      if (!tourSeen && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (!directVisit && !tourSeen && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         const landingKey = projectKeysByCategory[workspace] ? projectKey : workspace;
         void recordVisit(landingKey);
-        startWorkshopTour(landingKey);
+        startWorkshopTour();
       }
     };
     const handleVisibility = () => {
@@ -503,6 +656,7 @@
     countersReady = true;
     startOnFirstVisit();
     return () => {
+      clearTimeout(copyTimer);
       clearTimeout(cueTimer);
       clearTimeout(tourTimer);
       clearTimeout(exampleTimer);
@@ -516,11 +670,17 @@
 
 <svelte:window bind:innerWidth={viewportWidth} />
 
+{#snippet replayButton()}
+  <button type="button" class="tour-trigger" data-tour-control bind:this={tourTrigger} on:click={toggleWorkshopTour}>
+    {tourActive ? "End tour" : "Replay tour"}
+  </button>
+{/snippet}
+
 {#snippet partDownloadAction()}
   {#if modelDownload}
-    <a class="export-action" href={modelDownload.url} download={modelDownload.fileName} on:click={() => recordDownload(modelDownload.pageKey)}>Save {activeProject.exportType === "dxf" ? "DXF" : "STL"}</a>
+    <a class="export-action" href={modelDownload.url} download={modelDownload.fileName} on:click={() => recordDownload(modelDownload.pageKey)}>{tapToSave ? "Tap to save" : "Save"} {activeProject.exportType === "dxf" ? "DXF" : "STL"}</a>
   {:else}
-    <button type="button" class="export-action" disabled={!canDownload} on:click={handleDownload}>{activeProject.downloadLabel || "Download STL"}</button>
+    <button type="button" class="export-action" disabled={!canDownload} on:click={handleDownload}>{isExporting ? "Preparing…" : activeProject.downloadLabel || "Download STL"}</button>
   {/if}
 {/snippet}
 
@@ -540,6 +700,7 @@
 <div class="workspace workshop with-workbar">
   <header class="workshop-header">
     <CreatorCard />
+    {#if phoneLayout}{@render replayButton()}{/if}
   </header>
 
   <div class="workbar" class:show-start-cue={startCue && !phoneLayout}>
@@ -555,18 +716,16 @@
     {/if}
     <nav class="task-nav" aria-label="Workshop tools">
       <button aria-current={designing ? "page" : undefined} on:click={() => setWorkspace(projectCategoryForKey(projectKey))}>Part designer</button>
-      <button aria-current={calculating ? "page" : undefined} on:click={() => setWorkspace("speed")}>Drive calculators</button>
+      <button aria-current={calculating ? "page" : undefined} on:click={() => setWorkspace(activeDrive)}>Drive calculators</button>
       <button aria-current={workspace === "hit-and-miss" ? "page" : undefined} on:click={() => setWorkspace("hit-and-miss")}>Hit &amp; Miss Engine Model</button>
-      <button type="button" class="tour-trigger" data-tour-control bind:this={tourTrigger} on:click={toggleWorkshopTour}>
-        {tourStep >= 0 ? "End tour" : tourSeen ? "Replay tour" : "Take a quick tour"}
-      </button>
+      {#if !phoneLayout}{@render replayButton()}{/if}
     </nav>
     {#if designing && !phoneLayout}
       {@render partDownloadAction()}
     {/if}
   </div>
   {#if designing}
-    <div class="app-shell" class:dxf-workspace={activeProject.exportType === "dxf"} class:stacked-designer={phoneLayout || activeProject.exportType === "dxf"}>
+    <div class="app-shell" class:dxf-workspace={activeProject.exportType === "dxf"} class:stacked-designer={viewportWidth <= 900 || activeProject.exportType === "dxf"}>
       <ControlPanel
         project={activeProject}
         {projectKey}
@@ -578,6 +737,11 @@
         showDxfDimensions={view.showDxfDimensions}
         {statusText}
         {statusVariant}
+        {fieldIssue}
+        {tourActive}
+        canUndo={undoStack.length > 0}
+        onUndo={undoEdit}
+        {canDownload}
         onUnitChange={handleUnitChange}
         onFieldChange={handleFieldChange}
         onDxfDimensionsChange={(showDxfDimensions) => {
@@ -590,77 +754,106 @@
       </ControlPanel>
 
       <section class="preview-panel" aria-label={phoneLayout ? previewTitle : undefined}>
-        <div class="model-toolbar" class:show-start-cue={startCue && phoneLayout}>
-          {#if phoneLayout}
-            {@render partSelection()}
-            {@render partDownloadAction()}
-          {:else}
-            <h2>{previewTitle}</h2>
-            <div class="model-views">
-              {#if activeProject.exportType !== "dxf"}
-                <button on:click={() => view = { ...view, rotX: 0, rotZ: 0 }}>Top</button>
-                <button on:click={() => view = { ...view, rotX: -Math.PI / 2, rotZ: 0 }}>Front</button>
-              {/if}
-              <button aria-label="Zoom out" on:click={() => setPreviewZoom(view.zoom / 1.18)}>−</button>
-              <button on:click={resetPreviewView}>Fit</button>
-              <button aria-label="Zoom in" on:click={() => setPreviewZoom(view.zoom * 1.18)}>+</button>
-            </div>
-          {/if}
-          {#if activeProject.previewParts}
-            <div class="battery-view-picker">
-              <label for="battery-view">View and export</label>
-              <select id="battery-view" value={activeParams.part} on:change={(event) => handleFieldChange("part", event.currentTarget.value)}>
-                {#each Object.entries(activeProject.previewParts) as [part, label]}
-                  <option value={part}>{label}</option>
-                {/each}
-              </select>
-              <button type="button" class="battery-inside" on:click={() => handleFieldChange("part", activeParams.part === "cutaway" ? "assembly" : "cutaway")}>
-                {activeParams.part === "cutaway" ? "Show assembled" : "See inside"}
+        {#snippet previewContent()}
+          <div class="model-toolbar" class:show-start-cue={startCue && phoneLayout}>
+            <div class="preview-tools">
+              <Catalog projects={projectConfigs} active={projectKey} select={handleProjectChange} />
+              <button type="button" on:click={copyProjectLink}>{copyText}</button>
+              <button type="button" class="expand-view" bind:this={expandButton} on:click={toggleExpanded}>
+                {expanded ? "Close" : "⛶ Expand"}
               </button>
             </div>
+            {#if phoneLayout}
+              {@render partSelection()}
+              {@render partDownloadAction()}
+            {:else}
+              <h2>{previewTitle}</h2>
+              <div class="model-views">
+                {#if activeProject.exportType !== "dxf"}
+                  <button on:click={() => view = { ...view, rotX: 0, rotZ: 0 }}>Top</button>
+                  <button on:click={() => view = { ...view, rotX: -Math.PI / 2, rotZ: 0 }}>Front</button>
+                {/if}
+                <button aria-label="Zoom out" on:click={() => setPreviewZoom(view.zoom / 1.18)}>−</button>
+                <button on:click={resetPreviewView}>Fit</button>
+                <button aria-label="Zoom in" on:click={() => setPreviewZoom(view.zoom * 1.18)}>+</button>
+              </div>
+            {/if}
+            {#if activeProject.previewParts}
+              <div class="battery-view-picker">
+                <label for="battery-view">View and export</label>
+                <select id="battery-view" value={activeParams.part} on:change={(event) => handleFieldChange("part", event.currentTarget.value)}>
+                  {#each Object.entries(activeProject.previewParts) as [part, label]}
+                    <option value={part}>{label}</option>
+                  {/each}
+                </select>
+                <button type="button" class="battery-inside" on:click={() => handleFieldChange("part", activeParams.part === "cutaway" ? "assembly" : "cutaway")}>
+                  {activeParams.part === "cutaway" ? "Show assembled" : "See inside"}
+                </button>
+              </div>
+              <p class="export-contents">STL includes {activeParams.part === "body" ? "the case body" : activeParams.part === "lid" ? "the lid" : "the full body and lid"}. Hardware is preview only.</p>
+            {/if}
+            {#if activeProject.exportType === "dxf"}
+              <p class="drawing-touch-hint">Pinch to zoom. Drag to pan. Double-tap to reset.</p>
+            {:else if phoneLayout}
+              <p class="drawing-touch-hint">Pinch to zoom. Drag to rotate. Double-tap to reset.</p>
+            {/if}
+            {#if projectKey === "headGasket"}
+              <div class="gasket-edit-guide">
+                <p id="gasket-edit-hint">Click or tap a shaded water jacket port or bolt hole to remove it.</p>
+                <p class="gasket-key-hint">Use ← or → to select an opening, then Enter to remove it.</p>
+                <span role="status">{deletedFeatures.length ? `${deletedFeatures.length} removed` : ""}</span>
+                <button type="button" disabled={!deletedFeatures.length} on:click={undoGasketRemoval} aria-label="Undo last gasket removal">Undo</button>
+              </div>
+            {/if}
+          </div>
+          {#if tourActive}
+            <button type="button" aria-label="Stay on this part" class="tour-preview" on:click={() => stopWorkshopTour()}>
+              <img class:small-pulley={projectKey === "flatBeltPulley" && activeParams.diameter === 5}
+                src={"./catalog/" + projectKey + ".webp"} alt={activeProject.label} />
+            </button>
+          {:else}
+            <PreviewCanvas
+              onResetView={resetPreviewView}
+              {mesh}
+              {view}
+              {labelSpec}
+              {wrapSelection}
+              context={previewContext}
+              {projectKey}
+              onViewChange={(nextView) => {
+                view = nextView;
+              }}
+              onZoomChange={setPreviewZoom}
+              onHeadGasketDelete={handleHeadGasketDelete}
+            />
+            <MetricPills rows={metricRows} {projectKey} />
           {/if}
-          {#if activeProject.exportType === "dxf"}
-            <p class="drawing-touch-hint">Pinch to zoom. Drag to explore.</p>
-          {:else if phoneLayout}
-            <p class="drawing-touch-hint">Pinch to zoom. Drag to rotate.</p>
-          {/if}
-          {#if projectKey === "headGasket"}
-            <div class="gasket-edit-guide">
-              <p id="gasket-edit-hint">Click or tap a shaded water jacket port or bolt hole to remove it.</p>
-              <p class="gasket-key-hint">Use ← or → to select an opening, then Enter to remove it.</p>
-              <span role="status">{deletedFeatures.length ? `${deletedFeatures.length} removed` : ""}</span>
-              <button type="button" disabled={!deletedFeatures.length} on:click={undoGasketRemoval} aria-label="Undo last gasket removal">Undo</button>
-            </div>
-          {/if}
-        </div>
-        <PreviewCanvas
-          {mesh}
-          {view}
-          {labelSpec}
-          {wrapSelection}
-          context={previewContext}
-          {projectKey}
-          onViewChange={(nextView) => {
-            view = nextView;
-          }}
-          onZoomChange={setPreviewZoom}
-          onHeadGasketDelete={handleHeadGasketDelete}
-        />
-        <MetricPills rows={metricRows} />
+        {/snippet}
+        {#if !expanded}{@render previewContent()}{/if}
+        <dialog class="expanded-preview" bind:this={previewPanel} aria-label="Expanded preview"
+          on:close={() => { expanded = false; tick().then(() => expandButton?.focus()); }}>
+          {#if expanded}{@render previewContent()}{/if}
+        </dialog>
       </section>
     </div>
   {/if}
 
   <div class="calculator-shell" hidden={workspace !== "speed"}>
-    {#if speedOpened}<SpeedCalculatorPage mode="speed" {phoneLayout} tourDriverDiameter={tourStops[tourStep]?.workspace === "speed" ? tourDiameter : undefined} />{/if}
+    {#if speedOpened}<SpeedCalculatorPage mode="speed" {phoneLayout} active={workspace === "speed" && !tourActive} onDesign={designPulley} tourDriverDiameter={tourStops[tourStep]?.workspace === "speed" ? tourDiameter : undefined} />{/if}
   </div>
 
   <div class="calculator-shell" hidden={workspace !== "tractor"}>
-    {#if tractorOpened}<SpeedCalculatorPage mode="tractor" />{/if}
+    {#if tractorOpened}<SpeedCalculatorPage mode="tractor" {phoneLayout} active={workspace === "tractor" && !tourActive} onDesign={designPulley} />{/if}
   </div>
 
   {#if workspace === "hit-and-miss"}
-    <HitAndMissPage catalogTourActive={tourStep >= 0} onViewerInteraction={stopWorkshopTour} onCycleComplete={finishEngineStop} onStaticView={holdStaticEngine} />
+    {#if tourActive}
+      <button class="tour-preview engine-tour" type="button" on:click={() => stopWorkshopTour()}>
+        {#key engineFrame}<img src={"./catalog/" + engineFrame + (motionEnabled ? "-motion.webp" : ".webp")} alt={engineFrame + " engine view"} />{/key}
+      </button>
+    {:else}
+      <HitAndMissPage initialView={engineEntry} />
+    {/if}
   {/if}
   <SiteTotals pageKey={counterPageKey} />
   {#if tourStep >= 0}

@@ -1,25 +1,13 @@
 <script>
   import { recordDownload } from "../site-counts.js";
-  export let onViewerInteraction = () => {};
-  export let onCycleComplete = () => {};
-  export let onStaticView = () => {};
-  export let catalogTourActive = false;
-
-  function listenToViewer(frame) {
-    const events = ["pointerdown", "click", "keydown", "focusin", "wheel"];
-    let doc;
-    function detach() {
-      for (const name of events) doc?.removeEventListener(name, onViewerInteraction, true);
-    }
-    function attach() {
-      detach();
-      doc = frame.contentDocument;
-      for (const name of events) doc?.addEventListener(name, onViewerInteraction, { capture: true, passive: true });
-    }
-    frame.addEventListener("load", attach);
-    attach();
-    return { destroy() { detach(); frame.removeEventListener("load", attach); } };
-  }
+  import { track } from "../workshop.js";
+  import { supplySearch } from "../affiliates.js";
+  export let initialView = "";
+  const supplies = [
+    ["M3 hardware", "M3 screws and washers kit"],
+    ["PLA filament", "PLA basic 1.75 mm filament"],
+    ["Adhesive", "PLA model glue"],
+  ];
 </script>
 
 <main class="engine-shell">
@@ -38,15 +26,26 @@
         </a>
       </div>
     </header>
-    <iframe use:listenToViewer on:engine-cycle-complete={onCycleComplete} on:engine-static={onStaticView}
-      data-catalog-tour={catalogTourActive ? "active" : undefined}
-      title="Interactive hit-and-miss engine model" src="./hit-and-miss/index.html"></iframe>
+    <iframe
+      title="Interactive hit-and-miss engine model" src={"./hit-and-miss/index.html" + (initialView ? "?paused&view=" + initialView : "")}></iframe>
+    <details class="engine-supplies">
+      <summary>Printing supplies and hardware</summary>
+      <p>Check the assembly guide for screw sizes and the printed bearing parts.</p>
+      {#each supplies as [label, query]}
+        <a href={supplySearch(query)} target="_blank" rel="sponsored noopener noreferrer"
+          on:click={() => track("hit-and-miss", "affiliate", label)}>{label}</a>
+      {/each}
+      <p>As an Amazon Associate I earn from qualifying purchases.</p>
+    </details>
   </section>
 </main>
 
 <style>
   .engine-shell { min-height: 0; padding: 12px 18px 18px; }
-  .engine-panel { height: 100%; grid-template-rows: auto minmax(0, 1fr); }
+  .engine-panel { height: 100%; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .engine-supplies { padding: 7px 12px; font-size: .82rem; border-top: 1px solid var(--line); color: var(--teal-dark); }
+  summary { font-weight: 700; cursor: pointer; }
+  .engine-supplies a { display: inline-block; margin: 6px 12px 0 0; text-decoration: underline; }
   .engine-heading, .downloads { display: flex; align-items: center; flex-wrap: wrap; }
   .engine-heading {
     justify-content: space-between;
@@ -61,7 +60,9 @@
   .downloads .secondary-action { border-color: #e5c68f; }
   iframe { width: 100%; height: 100%; border: 0; background: var(--panel); }
   @media (max-width: 700px) {
-    .engine-shell { padding: 8px 10px 12px; }
+    .engine-shell { padding: 8px 10px 12px; overflow-y: auto; }
+    .engine-panel { min-height: 625px; }
+    .engine-panel:has(details[open]) { min-height: 760px; }
     .engine-heading { padding: 10px 12px; gap: 8px; }
     h1 { font-size: 1.3rem; }
     .downloads { width: 100%; }
