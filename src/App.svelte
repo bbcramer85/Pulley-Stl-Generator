@@ -15,6 +15,7 @@
   import { applyLinkedPreset, normalizeParams } from "./lib/state/control-utils.js";
 
   const engine = legacy();
+  let viewportWidth;
   const projectConfigs = createProjectConfigs();
   const initialParams = Object.fromEntries(projectOrder.map((key) => [key, cloneDefaults(projectConfigs[key])]));
   const defaultMeshView = {
@@ -83,6 +84,7 @@
   };
 
   $: activeProject = projectConfigs[projectKey];
+  $: phoneGasket = viewportWidth <= 620 && activeProject.exportType === "dxf";
   $: activeParams = tourPartParams ?? paramsByProject[projectKey];
   $: labelSpec = derived ? activeProject.labelSpec?.(derived) : null;
   $: engine.setUnit(unit);
@@ -502,6 +504,8 @@
   });
 </script>
 
+<svelte:window bind:innerWidth={viewportWidth} />
+
 {#snippet partDownloadAction()}
   {#if modelDownload}
     <a class="export-action" href={modelDownload.url} download={modelDownload.fileName} on:click={() => recordDownload(modelDownload.pageKey)}>Save {activeProject.exportType === "dxf" ? "DXF" : "STL"}</a>
@@ -510,23 +514,27 @@
   {/if}
 {/snippet}
 
+{#snippet partSelection()}
+  <label class="tool-picker">Design a part
+    <select bind:this={partPicker} value={projectKey} on:change={(event) => handleProjectChange(event.currentTarget.value)}>
+      {#each Object.entries(projectKeysByCategory) as [category, keys]}
+        <optgroup label={category === "models" ? "3D printable parts (STL)" : "Gasket drawings (DXF)"}>
+          {#each keys as key}<option value={key}>{projectConfigs[key].label}</option>{/each}
+        </optgroup>
+      {/each}
+    </select>
+    {#if startCue}<span class="start-cue" aria-hidden="true">Start here</span>{/if}
+  </label>
+{/snippet}
+
 <div class="workspace workshop with-workbar">
   <header class="workshop-header">
     <CreatorCard />
   </header>
 
   <div class="workbar" class:show-start-cue={startCue}>
-    {#if designing}
-      <label class="tool-picker">Design a part
-        <select bind:this={partPicker} value={projectKey} on:change={(event) => handleProjectChange(event.currentTarget.value)}>
-          {#each Object.entries(projectKeysByCategory) as [category, keys]}
-            <optgroup label={category === "models" ? "3D printable parts (STL)" : "Gasket drawings (DXF)"}>
-              {#each keys as key}<option value={key}>{projectConfigs[key].label}</option>{/each}
-            </optgroup>
-          {/each}
-        </select>
-        {#if startCue}<span class="start-cue" aria-hidden="true">Start here</span>{/if}
-      </label>
+    {#if designing && !phoneGasket}
+      {@render partSelection()}
     {:else if calculating}
       <label class="tool-picker">Calculate a drive
         <select value={workspace} on:change={(event) => setWorkspace(event.currentTarget.value)}>
@@ -543,7 +551,7 @@
         {tourStep >= 0 ? "End tour" : tourSeen ? "Replay tour" : "Take a quick tour"}
       </button>
     </nav>
-    {#if designing}
+    {#if designing && !phoneGasket}
       {@render partDownloadAction()}
     {/if}
   </div>
@@ -571,20 +579,25 @@
         {@render partDownloadAction()}
       </ControlPanel>
 
-      <section class="preview-panel">
+      <section class="preview-panel" aria-label={phoneGasket ? "Drawing preview" : undefined}>
         <div class="model-toolbar">
-          <h2>{activeProject.exportType === "dxf" ? "Drawing preview" : "Model preview"}</h2>
-          <div class="model-views">
-            {#if activeProject.exportType !== "dxf"}
-              <button on:click={() => view = { ...view, rotX: 0, rotZ: 0 }}>Top</button>
-              <button on:click={() => view = { ...view, rotX: -Math.PI / 2, rotZ: 0 }}>Front</button>
-            {/if}
-            <button aria-label="Zoom out" on:click={() => setPreviewZoom(view.zoom / 1.18)}>−</button>
-            <button on:click={resetPreviewView}>Fit</button>
-            <button aria-label="Zoom in" on:click={() => setPreviewZoom(view.zoom * 1.18)}>+</button>
-          </div>
+          {#if phoneGasket}
+            {@render partSelection()}
+            {@render partDownloadAction()}
+          {:else}
+            <h2>{activeProject.exportType === "dxf" ? "Drawing preview" : "Model preview"}</h2>
+            <div class="model-views">
+              {#if activeProject.exportType !== "dxf"}
+                <button on:click={() => view = { ...view, rotX: 0, rotZ: 0 }}>Top</button>
+                <button on:click={() => view = { ...view, rotX: -Math.PI / 2, rotZ: 0 }}>Front</button>
+              {/if}
+              <button aria-label="Zoom out" on:click={() => setPreviewZoom(view.zoom / 1.18)}>−</button>
+              <button on:click={resetPreviewView}>Fit</button>
+              <button aria-label="Zoom in" on:click={() => setPreviewZoom(view.zoom * 1.18)}>+</button>
+            </div>
+          {/if}
           {#if activeProject.exportType === "dxf"}
-            <p class="drawing-touch-hint">Pinch to zoom. Drag to explore. Fit shows the whole gasket.</p>
+            <p class="drawing-touch-hint">Pinch to zoom. Drag to explore.</p>
           {/if}
           {#if projectKey === "headGasket"}
             <div class="gasket-edit-guide">
