@@ -2806,15 +2806,22 @@ label.field-label { pointer-events: auto; }
 }
 @media (max-width: 900px) {
   .workshop .rpm-animation-header > div:first-child { display: block; }
-  .workshop .app-shell.dxf-workspace,
-  .workshop .app-shell.dxf-workspace:has(.controls input[type="number"]:focus) {
-    grid-template-rows: auto auto;
-    align-content: start;
-    overflow: hidden auto;
+  .workshop.with-workbar:has(.dxf-workspace) {
+    display: block;
+    overflow-y: auto;
   }
-  .workshop .app-shell.dxf-workspace > .preview-panel,
-  .workshop .app-shell.dxf-workspace .control-panel:has(.controls input[type="number"]:focus) + .preview-panel {
-    grid-template-rows: auto clamp(230px, min(92vw, 52dvh), 530px) auto;
+  .workshop .app-shell.dxf-workspace {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
+  }
+  .workshop .dxf-workspace > .preview-panel {
+    order: -1;
+    display: block;
+  }
+  .workshop .dxf-workspace #previewCanvas {
+    height: clamp(230px, min(92vw, 52dvh), 530px);
   }
   .workshop .dxf-workspace .control-panel { overflow: visible; }
   .drawing-touch-hint {
