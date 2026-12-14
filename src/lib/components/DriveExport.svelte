@@ -38,7 +38,7 @@
         : await driveMovie(scene, model, result, signal, n => progress = n);
       if (signal.aborted) return;
       ext = data.ext;
-      const name = model.layout ? "mixer-layout" : model.tractor ? "tractor-drive" : "mixer-drive";
+      const name = (model.tractor ? "tractor" : "mixer") + (model.layout ? "-layout" : "-drive");
       file = createDownload(data.blob, name + "." + ext, mode);
     } catch {
       if (!signal.aborted) error = true;
@@ -54,13 +54,13 @@
     <h2>Couldn’t create the {model.layout ? "PDF" : "video"} here</h2>
     <p>Copy the drive link and try opening it in another browser.</p>
   {:else if file}
-    <h2>{model.layout ? "Mixer layout" : "Your drive video"}</h2>
+    <h2>{model.layout ? (model.tractor ? "Tractor layout" : "Mixer layout") : "Your drive video"}</h2>
     {#if !model.layout}
       <video src={file.url} controls playsinline muted aria-label="Drive animation"></video>
     {/if}
     <p>{requested ? "Download requested. Check Downloads or Files." : file.fileName}</p>
   {:else}
-    <h2>{model.layout ? "Preparing layout…" : "Recording six seconds…"}</h2>
+    <h2>{model.layout ? "Preparing layout…" : "Recording drive…"}</h2>
     {#if !model.layout}
       <progress value={progress} max="1" aria-label="Video progress"></progress>
       <p>Keep this tab open until the video is ready.</p>

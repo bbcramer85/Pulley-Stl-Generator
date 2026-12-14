@@ -8,6 +8,7 @@
   import { sharePath, validDrive, copyAddress, updateAddress } from "../share.js";
 
   export let active;
+  export let tourReady = null;
   export let shared = null;
   export let onDesign;
   export let mode = "speed";
@@ -24,11 +25,13 @@
   let showBeltTrain = true;
   let showGearTrain = true;
   let showIceCreamDisplay = true;
+  let axleGears = mode === "tractor";
   let nextStageId = 3;
-  let belts = [
+  const factoryBelts = [
     { id: "belt-1", driver: 5, driven: 12, twisted: false },
     { id: "belt-2", driver: 6, driven: 16, twisted: false },
   ];
+  let belts = factoryBelts;
   let shaftSpacings = [170, 170];
   let straights = [];
   let stageOrder = [
@@ -49,10 +52,13 @@
       && saved.stageOrder.every(stage => stage && typeof stage.id === "string")) {
     ({ n1, targetMin, targetMax, driveDia, driveUnit, belts, straights, stageOrder, nextStageId,
       chosenBelt, pulleyType, desiredRpm, solveFor, showBeltTrain, showGearTrain, showIceCreamDisplay } = saved);
+    // Older links describe a direct axle. Preserve their original direction.
+    axleGears = mode === "tractor" && saved.axleGears === true;
     shaftSpacings = belts.map(() => 170);
   }
 
   $: settings = { n1, targetMin, targetMax, driveDia, driveUnit, belts, straights, stageOrder, nextStageId, showAnimation,
+    ...(mode === "tractor" ? { axleGears } : {}),
     chosenBelt, pulleyType, desiredRpm, solveFor, showBeltTrain, showGearTrain, showIceCreamDisplay };
   $: if (settings) saveMessage = "";
   $: drivePath = validDrive(settings) ? sharePath(mode, settings) : null;
@@ -445,8 +451,8 @@
     });
   }
 
-  function calculate(displayBelts) {
-    const inputRpm = Number(n1);
+  function calculate(displayBelts, demo = false) {
+    const inputRpm = demo ? 300 : Number(n1);
     const minTarget = Math.min(Number(targetMin), Number(targetMax));
     const maxTarget = Math.max(Number(targetMin), Number(targetMax));
     let rpm = inputRpm;
@@ -461,7 +467,11 @@
     const straightStages = [];
     const orderedStages = [];
 
-    orderedStageDefinitions(displayBelts).forEach((entry, orderIndex) => {
+    // Show the same forward drive on replay without changing the visitor's saved train.
+    const definitions = demo
+      ? factoryBelts.map((stage, sourceIndex) => ({ stage, sourceIndex, type: "belt" }))
+      : orderedStageDefinitions(displayBelts);
+    definitions.forEach((entry, orderIndex) => {
       const driver = Number(entry.stage.driver);
       const driven = Number(entry.stage.driven);
       valid = valid && safe(driver) && safe(driven);
@@ -514,10 +524,19 @@
       orderedStages.push(computed);
     });
 
+    // The optional 1:1 final drive stays on the axle after any user-added stages.
+    const train = [...orderedStages];
+    if ((demo || axleGears) && train.length) {
+      train.push({
+        id: "axle", type: "gear", driver: 6, driven: 6,
+        inRpm: rpm, outRpm: rpm, inDirection: direction, outDirection: -direction,
+      });
+      direction = -direction;
+    }
     const finalRpm = rpm;
     const overall = beltProduct * gearProduct;
     const targetValid = Number.isFinite(minTarget) && Number.isFinite(maxTarget) && minTarget >= 0 && maxTarget >= 0;
-    const wheelDiaIn = driveUnit === "mm" ? Number(driveDia) / 25.4 : Number(driveDia);
+    const wheelDiaIn = demo ? 24 : driveUnit === "mm" ? Number(driveDia) / 25.4 : Number(driveDia);
     const travelMph = useDrive && safe(wheelDiaIn) && Number.isFinite(finalRpm)
       ? finalRpm * Math.PI * wheelDiaIn * 60 / 63360
       : NaN;
@@ -533,9 +552,11 @@
 
     return {
       valid,
+      inputRpm,
       beltStages,
       straightStages,
       orderedStages,
+      train,
       afterBelts,
       finalRpm,
       beltProduct,
@@ -566,7 +587,8 @@
     belts;
     straights;
     stageOrder;
-    calc = calculate(displayBelts);
+    axleGears;
+    calc = calculate(displayBelts, mode === "tractor" && Boolean(tourReady));
   }
   $: ratioLabel = !Number.isFinite(calc.overall)
     ? "-"
@@ -719,7 +741,7 @@
 {/snippet}
 
 {#if mode === "tractor"}
-  {@const tractorStages = calc.orderedStages}
+  {@const tractorStages = calc.train}
   {@const tractorShaftStart = 150}
   {@const tractorShaftY = 118}
   {@const tractorEngineDriverDiameter = tractorStages.find((stage) => stage.type === "belt")?.driver ?? tractorStages[0]?.driver ?? 5}
@@ -737,7 +759,7 @@
   {@const tractorTreadWidth = Math.max(7, tractorRearRadius * 0.14)}
   {@const tractorTreadLength = Math.max(14, tractorRearRadius * 0.32)}
   {@const tractorWheelLabelY = rearAxleY + tractorRearRadius + 16}
-  {@const tractorEngineRpm = Number(n1)}
+  {@const tractorEngineRpm = calc.inputRpm}
   {@const tractorLeaderMark = leaderLetters(tractorEngineRpm)}
   {@const tractorEngineShake = engineShakeLevel(tractorEngineRpm)}
   {@const tractorEngineSteam = steamLevel(tractorEngineRpm)}
@@ -758,7 +780,7 @@
               <span>Engine speed</span>
               <span class="hint">N1 input RPM</span>
             </label>
-            <MeasurementInput id="tractorN1" label="Engine speed" min={0} bind:value={n1} unit="rpm" />
+            <MeasurementInput id="tractorN1" label="Engine speed" min={0} value={calc.inputRpm} onValue={value => n1 = Number(value)} unit="rpm" />
           </div>
         </fieldset>
 
@@ -772,7 +794,7 @@
             </button>
           </div>
 
-          {#each belts as belt, index}
+          {#each calc.beltStages as belt, index}
             <div class="rpm-stage">
               <div class="stage-measurement">
                 <label for={`tractorBeltDriver${index}`}>Driver diameter</label>
@@ -801,7 +823,7 @@
         <fieldset>
           <legend>Straight-cut Gear Stages</legend>
           <div class="rpm-stage-heading">
-            <span class="hint">Pitch diameters use the same units on both gears.</span>
+            <span class="hint">Enter gear pitch diameters in inches.</span>
             <button class="stage-add-button" type="button" on:click={addStraight} aria-label="Add straight-cut gear stage">
               <span class="stage-add-icon" aria-hidden="true">+</span>
               <span>Add gear</span>
@@ -816,12 +838,12 @@
             <div class="rpm-stage">
               <div class="stage-measurement">
                 <label for={`tractorGearDriver${index}`}>Driver pitch diameter</label>
-                <MeasurementInput id={`tractorGearDriver${index}`} label="Driver pitch diameter" value={gear.driver} min={0.0001}
+                <MeasurementInput id={`tractorGearDriver${index}`} label="Driver pitch diameter" unit="in" value={gear.driver} min={0.0001}
                   onValue={(value) => updateStraight(index, "driver", value)} />
               </div>
               <div class="stage-measurement">
                 <label for={`tractorGearDriven${index}`}>Driven pitch diameter</label>
-                <MeasurementInput id={`tractorGearDriven${index}`} label="Driven pitch diameter" value={gear.driven} min={0.0001}
+                <MeasurementInput id={`tractorGearDriven${index}`} label="Driven pitch diameter" unit="in" value={gear.driven} min={0.0001}
                   onValue={(value) => updateStraight(index, "driven", value)} />
               </div>
               <button class="rpm-remove" type="button" on:click={() => removeStraight(index)}>Remove</button>
@@ -872,8 +894,8 @@
 
       <section class="rpm-output tractor-output" aria-label="Tractor display">
         <div class="rpm-animation-panel rpm-live-display tractor-display">
-          <DriveDisplay {mode} {active} {calc} bind:n1 {engineSliderMax} mixerStatus={iceCreamMaker}
-            layers={renderLayers} toggleLayer={toggleRenderLayer} {updateBelt} {updateStraight}>
+          <DriveDisplay {mode} {active} {tourReady} {calc} bind:n1 bind:axleGears {engineSliderMax} mixerStatus={iceCreamMaker}
+            layers={renderLayers} toggleLayer={toggleRenderLayer} {updateBelt} {updateStraight} {applyLayout}>
           <div use:observePreview class="rpm-animation-stack rpm-sequence-view tractor-sequence">
             <svg
               class="rpm-stage-svg tractor-svg tractor-page-svg"
@@ -1075,7 +1097,7 @@
       <fieldset>
         <legend>Straight-cut Gear Stages</legend>
         <div class="rpm-stage-heading">
-          <span class="hint">Pitch diameters use the same units on both gears.</span>
+          <span class="hint">Enter gear pitch diameters in inches.</span>
           <button class="stage-add-button" type="button" on:click={addStraight} aria-label="Add straight-cut gear stage">
             <span class="stage-add-icon" aria-hidden="true">+</span>
             <span>Add gear</span>
@@ -1090,12 +1112,12 @@
           <div class="rpm-stage">
             <div class="stage-measurement">
               <label for={`gearDriver${index}`}>Driver pitch diameter</label>
-              <MeasurementInput id={`gearDriver${index}`} label="Driver pitch diameter" value={gear.driver} min={0.0001}
+              <MeasurementInput id={`gearDriver${index}`} label="Driver pitch diameter" unit="in" value={gear.driver} min={0.0001}
                 onValue={(value) => updateStraight(index, "driver", value)} />
             </div>
             <div class="stage-measurement">
               <label for={`gearDriven${index}`}>Driven pitch diameter</label>
-              <MeasurementInput id={`gearDriven${index}`} label="Driven pitch diameter" value={gear.driven} min={0.0001}
+              <MeasurementInput id={`gearDriven${index}`} label="Driven pitch diameter" unit="in" value={gear.driven} min={0.0001}
                 onValue={(value) => updateStraight(index, "driven", value)} />
             </div>
             <button class="rpm-remove" type="button" on:click={() => removeStraight(index)}>Remove</button>
@@ -1134,7 +1156,7 @@
 
     <section class="rpm-output" aria-label="Calculator results">
       <div class="rpm-animation-panel rpm-live-display">
-        <DriveDisplay {mode} {active} {calc} bind:n1 {engineSliderMax} mixerStatus={iceCreamMaker}
+        <DriveDisplay {mode} {active} {tourReady} {calc} bind:n1 {engineSliderMax} mixerStatus={iceCreamMaker}
           layers={renderLayers} toggleLayer={toggleRenderLayer} {updateBelt} {updateStraight} {applyLayout}>
         <div use:observePreview class="rpm-animation-stack rpm-sequence-view">
           {#if showAnimation && visibleRenderStages.length > 0}

@@ -66,6 +66,7 @@ export function restoreDesign(key, project, state) {
 
 export function validDrive(s) {
   const size = n => Number.isFinite(n) && n >= 0 && n <= 1e9;
+  if (s?.axleGears !== undefined && typeof s.axleGears !== "boolean") return false;
   if (!s || ![s.n1,s.targetMin,s.targetMax,s.driveDia,s.desiredRpm].every(size) ||
     !["in","mm"].includes(s.driveUnit) || !["driven","driver"].includes(s.solveFor) ||
     !["flatBeltPulley","vBeltPulley"].includes(s.pulleyType) ||

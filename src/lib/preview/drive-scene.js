@@ -2,7 +2,7 @@ import * as T from "three";
 import { buildDrive } from "./drive-model.js";
 import { inch } from "./drive-layout.js";
 
-export function driveScene(canvas, select, fallback, showHandles) {
+export function driveScene(canvas, select, fallback, showHandles, onFirstFrame) {
   const renderer = new T.WebGLRenderer({canvas, alpha:true, antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new T.Scene();
@@ -45,6 +45,8 @@ export function driveScene(canvas, select, fallback, showHandles) {
     }
     previous = now;
     renderer.render(scene,camera);
+    onFirstFrame?.();
+    onFirstFrame = null;
   }
   function invalidate() {
     if (frame == null) frame = requestAnimationFrame(draw);
@@ -74,7 +76,7 @@ export function driveScene(canvas, select, fallback, showHandles) {
     const scale = inch * width / (camera.right-camera.left);
     showHandles(model.runs.flatMap((run,index) => {
       if (run.gear) return [];
-      const point = new T.Vector3(run.end,run.y,run.z).project(camera);
+      const point = new T.Vector3(run.end,run.endY,run.z).project(camera);
       return [{ index, id:run.id, label:options.stages[index].labelIndex,
         left:(point.x+1)*width/2, top:(1-point.y)*height/2,
         scaleX:scale, scaleZ:scale*Math.sin(1.08) }];
@@ -90,11 +92,11 @@ export function driveScene(canvas, select, fallback, showHandles) {
     }
   }
   // Reuse this context so phones don't need a second WebGL renderer.
-  function capture() {
+  function capture(frameHeight = 528) {
     capturing = true;
     const ratio = renderer.getPixelRatio();
     width = 1280;
-    height = 528;
+    height = frameHeight;
     renderer.setDrawingBufferSize(width,height,1);
     fit();
     model.highlight("");

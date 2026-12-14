@@ -5,7 +5,9 @@
   import DriveExport from "./DriveExport.svelte";
 
   export let active;
+  export let tourReady = null;
   export let mode;
+  export let axleGears = false;
   export let calc;
   export let n1;
   export let engineSliderMax;
@@ -30,13 +32,15 @@
   let editor;
   const fmt = (n, digits = 1) => Number.isFinite(n) ? n.toFixed(digits) : "—";
   $: tractor = mode === "tractor";
-  $: useModel = active && !diagram && !unavailable;
-  $: layout = useModel && arranging && !tractor && calc.beltStages.length > 0;
-  $: stages = draft ? calc.orderedStages.map(s => ({...s,...draft[s.id]})) : calc.orderedStages;
-  $: plan = platformPlan(stages);
+  $: useModel = (tourReady || (active && !diagram)) && !unavailable;
+  $: layout = useModel && !tourReady && arranging && calc.orderedStages.length > 0;
+  $: if (tourReady && unavailable) tourReady(mode);
+  $: stages = draft ? calc.train.map(s => ({...s,...draft[s.id]})) : calc.train;
+  $: direction = calc.finalDirection < 0 ? "Forward" : "Reverse";
+  $: plan = platformPlan(stages, tractor, calc.wheelDiaIn);
   $: model = {
     stages, tractor, wheelDiaIn: calc.wheelDiaIn, layout, dragging: Boolean(drag),
-    engineSpeed: Number(n1), selected, paused,
+    engineSpeed: calc.inputRpm, selected, paused: tourReady ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : paused,
   };
   $: if (scene) scene.update(model);
 
@@ -91,7 +95,8 @@
     let disposed = false;
     import("../preview/drive-scene.js").then(({ driveScene }) => {
       if (disposed) return;
-      scene = driveScene(canvas, selectWheel, () => unavailable = true, points => handles = points);
+      scene = driveScene(canvas, selectWheel, () => unavailable = true, points => handles = points,
+        () => tourReady?.(mode));
     }).catch(() => { if (!disposed) unavailable = true; });
     return { destroy() {
       disposed = true;
@@ -118,11 +123,17 @@
 </script>
 
 <div class="readouts">
-  <h3 class="drive-reading">
-    <span>{tractor ? "Ground speed" : "Mixer speed"}</span>
+  <h3 class="drive-reading" class:tractor>
+    <span>{tractor ? (calc.valid && calc.orderedStages.length ? direction : "Ground speed") : "Mixer speed"}</span>
     <strong>{tractor ? fmt(calc.travelMph,2) + " mph" : fmt(calc.finalRpm) + " rpm"}</strong>
   </h3>
-  <div class="verdict" class:good={!tractor && mixerStatus.tone === "sweet" && calc.valid}>
+  {#if tractor}
+    <label class="axle" title="Equal gears reverse wheel rotation without changing speed">
+      <input type="checkbox" checked={Boolean(tourReady) || axleGears}
+        on:change={e => axleGears = e.currentTarget.checked} /> Axle gears
+    </label>
+  {/if}
+  <div class="verdict" class:tractor class:good={calc.valid && (tractor ? calc.finalDirection < 0 : mixerStatus.tone === "sweet")}>
     {#if !calc.valid || (tractor && !(calc.wheelDiaIn > 0))}
       Check inputs
     {:else if !calc.orderedStages.length}
@@ -134,13 +145,13 @@
     {/if}
   </div>
   <label class="throttle">
-    <span>Engine RPM <strong>{Number(n1)}</strong></span>
+    <span>Engine RPM <strong>{calc.inputRpm}</strong></span>
     <input id={tractor ? "tractorRenderEngineRpm" : "renderEngineRpm"} type="range"
-      min="0" max={engineSliderMax} step="0.125" bind:value={n1} />
+      min="0" max={engineSliderMax} step="0.125" value={calc.inputRpm} on:input={e => n1 = e.currentTarget.valueAsNumber} />
   </label>
   <div class="views" role="group" aria-label="Drive view">
     <button type="button" aria-pressed={useModel && !layout} disabled={unavailable} on:click={() => diagram = arranging = false}>3D</button>
-    {#if !tractor && calc.beltStages.length}
+    {#if calc.orderedStages.length}
       <button type="button" aria-pressed={layout} disabled={unavailable} on:click={() => { diagram = false; arranging = true; }}>Layout</button>
     {/if}
     <button type="button" aria-pressed={!useModel} on:click={() => diagram = true}>Diagram</button>
@@ -152,7 +163,7 @@
     <div class="model" class:layout>
       <canvas use:mountModel aria-label={tractor ? "3D tractor drive" : "3D ice cream mixer drive"}></canvas>
       {#if layout}
-        <span class="edit-tip">Drag a numbered pulley</span>
+        <span class="edit-tip">{calc.beltStages.length ? "Drag a numbered pulley" : "Gear centers follow pitch diameters"}</span>
         <div class="handles">
           {#each handles as handle (handle.id)}
             <button type="button" aria-label={"Move belt " + handle.label} class:chosen={picked === handle.id}
@@ -169,9 +180,9 @@
       {/if}
       <div class="model-tools">
         <DriveExport {scene} {model} {plan} {mode} valid={calc.valid && (!tractor || calc.wheelDiaIn > 0)}
-          result={tractor ? fmt(calc.travelMph,2) + " mph" : fmt(calc.finalRpm) + " rpm"} />
+          result={tractor ? fmt(calc.travelMph,2) + " mph " + direction.toLowerCase() : fmt(calc.finalRpm) + " rpm"} />
         {#if layout}
-          <button type="button" on:click={() => applyLayout(null)}>Reset layout</button>
+          {#if calc.beltStages.length}<button type="button" on:click={() => applyLayout(null)}>Reset layout</button>{/if}
         {:else}
         <button type="button" title="Reset view" aria-label="Reset 3D view" on:click={() => scene?.reset()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1.1 7"/></svg>
@@ -252,14 +263,14 @@
             <label>
               <span>{side === "driver" ? "Driver" : "Driven"}{belt ? "" : " pitch"}</span>
               <span class="diameter">
-                <input data-wheel={key} aria-label={title + " " + side + (belt ? " diameter in inches" : " pitch diameter")}
+                <input data-wheel={key} aria-label={title + " " + side + (belt ? " diameter in inches" : " pitch diameter in inches")}
                   type="number" step="any" min="0.0001" inputmode="decimal" enterkeyhint="done"
                   value={stage[side] || ""} required
                   on:focus={e => { selected = key; e.currentTarget.select(); }}
                   on:blur={() => selected = ""}
                   on:input={e => edit(stage, side, e.currentTarget.value)}
                   on:keydown={e => keydown(e,stage,side)} />
-                {#if belt}<span>in</span>{/if}
+                <span>in</span>
               </span>
             </label>
           {/each}
@@ -282,6 +293,8 @@
   .readouts h3 strong { font-size: 1.46rem; }
   .verdict { font-weight: 650; font-size: .78rem; color: #7e501e; }
   .verdict.good { color: #17634d; }
+  .axle { display:flex; align-items:center; gap:6px; font-size:.8rem; font-weight:700; color:var(--teal-dark); cursor:pointer; min-height:32px; }
+  .axle input { width:17px; height:17px; accent-color:var(--teal-dark); }
   .throttle { display: grid; margin-left: auto; gap: 2px; flex: 0 1 215px; min-width: 110px; }
   .throttle span { display: flex; justify-content: space-between; font-size: .76rem; color: var(--muted); font-weight: 650; }
   .throttle strong { color: var(--teal-dark); }
@@ -349,6 +362,9 @@
   .diameter input::-webkit-inner-spin-button, .diameter input::-webkit-outer-spin-button { appearance:none; }
   .diameter span { padding-right: 8px; font-size: .73rem; font-weight: 500; }
   @container (max-width: 570px) {
+    .axle { margin-left:auto; }
+    .verdict.tractor { margin-left:0; font-size:.68rem; }
+    .readouts h3.drive-reading.tractor { flex-basis:auto; }
     .views button { padding: 6px; font-size: .73rem; }
     .edit-tip { font-size: .7rem; top: 9px; left: 9px; }
     .readouts h3.drive-reading { display:flex; flex-basis: 55%; align-items: baseline; gap: 6px; }
@@ -363,6 +379,9 @@
     .diameter input { padding: 2px 4px; }
     .diameter span { padding-right:4px; }
     .dimensions label { font-size:.68rem; }
+  }
+  @container (max-width: 335px) {
+    .verdict.tractor { display:none; }
   }
   @media (min-width: 901px) {
     .editors { max-height: min(225px, max(110px, 100vh - 675px)); }

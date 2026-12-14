@@ -97,11 +97,20 @@ export function buildDrive({ stages, tractor, wheelDiaIn }) {
 
   function rotor(run, side, radius, color) {
     const part = group(root,side === "driver" ? run.x : run.end,side === "driver" ? run.y : run.endY,run.z);
+    part.name = run.id + "-" + side;
     if (run.gear) {
       const count = Math.max(10,Math.round(radius*36));
-      cylinder(part,steel,0,0,0,radius-.035,.24);
+      const metal = run.id === "axle" && side === "driver" ? brass : steel;
+      cylinder(part,metal,0,0,0,radius-.035,.24);
       cylinder(part,iron,0,0,.12,radius*.73,.03);
-      repeat(part,count,cube,steel,(p,c,s,a) => {
+      if (run.id === "axle") {
+        repeat(part,6,hex,metal,(p,c,s) => {
+          p.position.set(c*radius*.53,s*radius*.53,.146);
+          p.rotation.x = Math.PI/2;
+          p.scale.set(.048,.042,.048);
+        });
+      }
+      repeat(part,count,cube,metal,(p,c,s,a) => {
         p.position.set(c*radius,s*radius,0);
         p.scale.set(.088,Math.PI*radius/count*.91,.23);
         p.rotation.z = a;
@@ -118,6 +127,7 @@ export function buildDrive({ stages, tractor, wheelDiaIn }) {
     cylinder(part,iron,0,0,.25,.067,.05,"z",hex);
     cylinder(part,cream,0,radius*.89,.182,.022,.022);
     spin.push({part, id:run.id, side, axis:axisZ});
+    if (run.id === "axle") return;
     // A solid hit disc lets a finger select a rotating wheel between spokes.
     const target = cylinder(part,iron,0,0,.17,radius,.04);
     target.visible = false;
@@ -179,7 +189,7 @@ export function buildDrive({ stages, tractor, wheelDiaIn }) {
     cylinder(g,iron,-1.23,0,0,.36,1.35,"x");
     cylinder(g,brass,-.57,0,0,.35,.09,"x");
     cylinder(g,steel,-.29,0,0,.095,.77,"x");
-    const length = tractor ? 3.92 : 2.63 + (runs[0]?.z ?? 0);
+    const length = (tractor ? 3.92 : 2.63) + (runs[0]?.z ?? 0) / g.scale.z;
     cylinder(g,steel,0,0,length/2-1.155,.1,length);
     // Exposed horizontal cylinder, cooling fins and exhaust elbow.
     cylinder(g,iron,-2.44,.03,0,.36,.54,"x");
@@ -241,6 +251,7 @@ export function buildDrive({ stages, tractor, wheelDiaIn }) {
     const g = group(root,0,0,-2.12);
     function tire(x,z,r,rear) {
       const hub = group(g,x,r,z);
+      hub.name = rear ? "rear-wheel" : "front-wheel";
       const w = rear ? .61 : .36;
       cylinder(hub,rubber,0,0,0,r*.89,w);
       ring(hub,black,r*.75,r*.19);
@@ -268,7 +279,8 @@ export function buildDrive({ stages, tractor, wheelDiaIn }) {
     const span = end-nose;
     box(g,iron,nose+span/2,.79,0,span+.76,.38,1.16,.07);
     cylinder(g,iron,nose,.64,0,.16,2.31);
-    cylinder(g,steel,end,height,.68,.11,4.1);
+    const axleLength = 3.5 + (runs.at(-1)?.z ?? 0);
+    cylinder(g,steel,end,height,axleLength/2-1.37,.11,axleLength);
     box(g,red,-.71,.997,0,3.19,.15,1.38,.04);
     box(g,red,nose+span/2,.94,0,span+.75,.12,1.26,.02);
     engine();
@@ -301,7 +313,8 @@ export function buildDrive({ stages, tractor, wheelDiaIn }) {
   for (const [i,run] of runs.entries()) {
     if (i>0) {
       if (tractor) {
-        cylinder(root,steel,run.x,run.y,-.65,.085,2.68);
+        const shaftEnd = Math.max(run.z,runs[i-1].z) + .1;
+        cylinder(root,steel,run.x,run.y,(shaftEnd-2)/2,.085,shaftEnd+2);
         box(root,iron,run.x,(run.y+.8)/2,-1.49,.24,run.y-.55,.31,.04);
       } else {
         const previous = runs[i-1].z;

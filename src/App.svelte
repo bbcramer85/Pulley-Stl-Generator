@@ -40,11 +40,8 @@
   let copyText = "Copy link";
   let copyTimer;
   let tourOrigin;
-  let engineFrame = "gear";
   let engineEntry = "";
   let motionEnabled = false;
-  const engineViews = ["gear", "cutaway", "exploded"];
-  let engineIndex = 0;
   let activeDrive = "speed";
   let previewPanel;
   let expandButton;
@@ -183,7 +180,7 @@
       hint: workspace === "gaskets" ? "Adjust the drawing and save a DXF." : "Set the dimensions and save a printable STL.",
     }))),
     { workspace: "speed", title: "Ice cream mixer", hint: "See how pulley diameter changes mixer RPM." },
-    { workspace: "tractor", title: "Tractor drive", hint: "Calculate wheel RPM and ground speed." },
+    { workspace: "tractor", title: "Tractor drive", hint: "Toggle the axle gears to reverse the wheels." },
     { workspace: "hit-and-miss", title: "Hit & Miss Engine Model", hint: "Explore the engine and download the complete print kit." },
   ];
   const tourStops = catalogTour;
@@ -594,7 +591,7 @@
     clearTourStep();
     tourStep = -1;
     const destination = completed ? tourOrigin : stop;
-    engineEntry = completed !== true && stop.workspace === "hit-and-miss" ? engineFrame : "";
+    engineEntry = completed !== true && stop.workspace === "hit-and-miss" ? "gear" : "";
     if (destination.project) changeProject(destination.project);
     else changeProject(tourOrigin.base);
     workspace = destination.workspace;
@@ -619,13 +616,11 @@
       }
     }
     const motion = motionEnabled;
-    if (workspace === "speed" && motion) {
-      for (const name of engineViews) {
-        const image = new Image();
-        image.src = "./catalog/" + name + "-motion.webp";
-      }
-      tourDiameter = 5;
-      exampleTimer = setTimeout(() => tourDiameter = 7, catalogPreviewMs / 2);
+    if (workspace === "speed" && motion) tourDiameter = 5;
+    const drive = workspace === "speed" || workspace === "tractor";
+    if (drive) {
+      // A slow module load or lost graphics context must not stall the tour.
+      tourTimer = setTimeout(() => showTourStep(step + 1), 2500);
     }
     await tick();
     if (tourStep !== step) return;
@@ -633,21 +628,25 @@
       const preview = document.querySelector(".tour-preview, .calculator-shell:not([hidden]) .rpm-output");
       tourFade = preview?.animate([{ opacity: 0.8 }, { opacity: 1 }], { duration: 120 });
     }
+    if (drive) return;
     if (workspace === "hit-and-miss") {
-      engineIndex = 0;
-      engineFrame = engineViews[0];
-      tourTimer = setTimeout(advanceEngine, catalogPreviewMs);
+      tourTimer = setTimeout(finishTour, catalogPreviewMs);
     } else {
-      tourTimer = setTimeout(() => showTourStep(step + 1), stop.project ? catalogPartMs : catalogPreviewMs);
+      tourTimer = setTimeout(() => showTourStep(step + 1), catalogPartMs);
     }
   }
 
-  function advanceEngine() {
-    if (++engineIndex < engineViews.length) {
-      engineFrame = engineViews[engineIndex];
-      tourTimer = setTimeout(advanceEngine, catalogPreviewMs);
-      return;
+  function drivePreviewReady(mode) {
+    const step = tourStep;
+    if (tourStops[step]?.workspace !== mode) return;
+    clearTimeout(tourTimer);
+    if (mode === "speed" && motionEnabled) {
+      exampleTimer = setTimeout(() => tourDiameter = 7, catalogPreviewMs / 2);
     }
+    tourTimer = setTimeout(() => showTourStep(step + 1), catalogPreviewMs);
+  }
+
+  function finishTour() {
     const restoreFocus = document.activeElement?.closest(".tour-card");
     stopWorkshopTour(true);
     if (restoreFocus) tick().then(() => (partPicker ?? tourTrigger)?.focus());
@@ -663,6 +662,10 @@
   function startWorkshopTour() {
     stopWorkshopTour();
     motionEnabled = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Start fetching the 3D previews during the part stops, before their brief appearances.
+    void import("./lib/preview/drive-scene.js").catch(() => {});
+    const enginePreview = new Image();
+    enginePreview.src = motionEnabled ? "./catalog/gear-motion.webp" : "./catalog/gear.webp";
     tourSeen = true;
     try { localStorage.setItem(firstTourKey, "1"); } catch { /* Storage is optional. */ }
     tourOrigin = { workspace, project: projectKeysByCategory[workspace] ? projectKey : null, base: projectKey };
@@ -933,17 +936,19 @@
   {/if}
 
   <div class="calculator-shell" hidden={workspace !== "speed"}>
-    {#if speedOpened}<SpeedCalculatorPage mode="speed" shared={linkedDrive.speed} {phoneLayout} active={workspace === "speed" && !tourActive} onDesign={designPulley} tourDriverDiameter={tourStops[tourStep]?.workspace === "speed" ? tourDiameter : undefined} />{/if}
+    {#if speedOpened}<SpeedCalculatorPage mode="speed" shared={linkedDrive.speed} {phoneLayout} active={workspace === "speed" && !tourActive}
+      tourReady={workspace === "speed" && tourActive ? drivePreviewReady : null} onDesign={designPulley} tourDriverDiameter={tourDiameter} />{/if}
   </div>
 
   <div class="calculator-shell" hidden={workspace !== "tractor"}>
-    {#if tractorOpened}<SpeedCalculatorPage mode="tractor" shared={linkedDrive.tractor} {phoneLayout} active={workspace === "tractor" && !tourActive} onDesign={designPulley} />{/if}
+    {#if tractorOpened}<SpeedCalculatorPage mode="tractor" shared={linkedDrive.tractor} {phoneLayout} active={workspace === "tractor" && !tourActive}
+      tourReady={workspace === "tractor" && tourActive ? drivePreviewReady : null} onDesign={designPulley} />{/if}
   </div>
 
   {#if workspace === "hit-and-miss"}
     {#if tourActive}
       <button class="tour-preview engine-tour" type="button" on:click={() => stopWorkshopTour()}>
-        {#key engineFrame}<img src={"./catalog/" + engineFrame + (motionEnabled ? "-motion.webp" : ".webp")} alt={engineFrame + " engine view"} />{/key}
+        <img src={motionEnabled ? "./catalog/gear-motion.webp" : "./catalog/gear.webp"} alt="Assembled hit-and-miss engine" />
       </button>
     {:else}
       <HitAndMissPage initialView={engineEntry} />
