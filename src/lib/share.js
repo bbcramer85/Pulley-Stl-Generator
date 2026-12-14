@@ -1,4 +1,5 @@
 import { routes, pageMetadata } from "./guides.js";
+import { maxSpacing, maxOffset } from "./preview/drive-layout.js";
 import { labelDesigns } from "./wrap-label-layout.js";
 
 // A link always starts from factory defaults, never the recipient's saved design.
@@ -78,6 +79,8 @@ export function validDrive(s) {
       if (!stage || typeof stage.id !== "string" || !/^(belt|gear)-[0-9]+$/.test(stage.id) ||
           !stage.id.startsWith(type) || Number(stage.id.split("-")[1]) >= s.nextStageId ||
           !size(stage.driver) || !size(stage.driven) || (type === "belt" && typeof stage.twisted !== "boolean")) return false;
+      if (stage.centers !== undefined && (!size(stage.centers) || stage.centers > maxSpacing)) return false;
+      if (stage.offset !== undefined && (!size(stage.offset) || stage.offset > maxOffset)) return false;
       ids.add(stage.id);
     }
   }

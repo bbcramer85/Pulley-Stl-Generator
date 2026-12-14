@@ -121,7 +121,7 @@ export const pages = {
 };
 
 const driveSteps = [
-  ["Enter the speed", "Enter the engine RPM and the diameters of the driving and driven pulleys."],
+  ["Set the speed", "Set engine RPM. Tap a pulley in 3D or type its diameter in inches under Driver or Driven. The speed updates as you type."],
   ["Build the drive", "Add or remove belt and gear stages. For gears, enter the pitch diameters."],
 ];
 export function instructions(key, mobile) {
@@ -147,6 +147,15 @@ export function instructions(key, mobile) {
 
 export function questions(key) {
   const items = [pages[key].faq];
+  if (key === "speed" || key === "tractor") {
+    if (key === "speed") {
+      items.push(["How do I position the shafts?", "Choose Layout. Drag a numbered pulley sideways to change shaft centers, or toward the front to extend the shaft. Enter Centers and Offset in inches for precision. The gears stay meshed."]);
+      items.push(["How do I read the layout?", "Centers is the distance between adjacent shafts. Offset moves an aligned pulley pair forward from the zero plane. Shared pulleys are drawn at least 5 inches apart. Shaft span is measured from pulley center to pulley center. Add hub and bearing allowances before cutting. Save PDF gives you the dimensions and estimated belt lengths."]);
+    }
+    items.push(["Can I save the animation?", "In 3D, select Save video and keep this tab open until the download is ready. Save drive configuration keeps an editable setup in this browser. Copy link lets you reopen it on another device."]);
+    items.push(["How do I inspect the drive?", "Drag the 3D model to turn it. Use Pause to inspect a pulley or Twist to cross a belt. In Diagram, tap a driven pulley to twist its belt."]);
+    items.push(["Is the model to scale?", "The preview simplifies very large and small sizes and slows the motion for visibility. The speed calculation uses your entered dimensions and RPM."]);
+  }
   if (key === "miadyDryCellBattery") {
     items.push(["What does the STL include?", "Assembled case, Cutaway and Print layout export the full body with both catches, all four corner guides and the lid. Choose Body or Snap terminal lid to export just that part. Hardware is shown for reference."]);
   }

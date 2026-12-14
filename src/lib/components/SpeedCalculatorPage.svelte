@@ -1,5 +1,6 @@
 <script>
   import { fineSteps, readSettings, saveSettings, track } from "../workshop.js";
+  import DriveDisplay from "./DriveDisplay.svelte";
   import MeasurementInput from "./MeasurementInput.svelte";
   import { onMount } from "svelte";
   import { driveSupplyAffiliateCards } from "../affiliates.js";
@@ -603,6 +604,14 @@
     );
   }
 
+  function applyLayout(changes) {
+    belts = belts.map(stage => {
+      if (changes) return { ...stage, ...changes[stage.id] };
+      const { centers, offset, ...original } = stage;
+      return original;
+    });
+  }
+
   function toggleBeltTwist(index) {
     updateBelt(index, "twisted", !belts[index]?.twisted);
   }
@@ -703,6 +712,7 @@
       <button type="button" disabled={!calc.valid || (mode === "tractor" && !safe(driveDia))} on:click={saveDrive}>Save drive configuration</button>
       <button type="button" disabled={!drivePath || !calc.valid} on:click={copyDrive}>Copy link</button>
     </div>
+    <p class="hint">Save in this browser, or copy the link to reopen this setup on another device.</p>
     {#if saveMessage}<p class="hint" role="status">{saveMessage}</p>{/if}
     <label class="fine-steps"><input type="checkbox" bind:checked={$fineSteps} /> Fine adjustment · 0.01</label>
   </div>
@@ -862,21 +872,8 @@
 
       <section class="rpm-output tractor-output" aria-label="Tractor display">
         <div class="rpm-animation-panel rpm-live-display tractor-display">
-          <div class="rpm-animation-header">
-            <div>
-              <h3 class="drive-reading">Ground speed <strong>{fmt(calc.travelMph, 2)} mph</strong></h3>
-            </div>
-            <div class="rpm-display-tools">
-              <div class="rpm-render-controls rpm-header-render-controls">
-                <label class="rpm-range-control" for="tractorRenderEngineRpm">
-                  <span>Engine RPM <strong>{Number(n1)}</strong></span>
-                  <input id="tractorRenderEngineRpm" type="range" min="0" max={engineSliderMax} step="0.125" bind:value={n1} />
-                </label>
-                <p class="rpm-toolbar-note">Tap a pulley to twist the belt</p>
-              </div>
-            </div>
-          </div>
-
+          <DriveDisplay {mode} {active} {calc} bind:n1 {engineSliderMax} mixerStatus={iceCreamMaker}
+            layers={renderLayers} toggleLayer={toggleRenderLayer} {updateBelt} {updateStraight}>
           <div use:observePreview class="rpm-animation-stack rpm-sequence-view tractor-sequence">
             <svg
               class="rpm-stage-svg tractor-svg tractor-page-svg"
@@ -885,11 +882,10 @@
               role="img"
               aria-label="Tractor drive wheel speed"
             >
-              <text x="24" y="34" class="rpm-svg-title">Drive Wheel Tractor</text>
-              <path d="M112 116 H386 Q416 116 432 144 L452 197 H94 Q66 197 66 171 V143 Q66 116 112 116 Z" class="tractor-body" />
-              <path d="M366 48 H574 L550 160 H338 Z" class="tractor-cab" />
-              <rect x="408" y="74" width="54" height="58" class="tractor-window" />
-              <path d="M478 74 H542 L530 132 H478 Z" class="tractor-window" />
+              <text x="24" y="34" class="rpm-svg-title">Hit &amp; Miss Tractor</text>
+              <path d="M58 174H513V196H58Z" fill="#aa3927"/>
+              <path d="M72 174V{tractorOffsetY + 174*tractorScale}H160V174M406 174V112H510V174" fill="#246453"/>
+              <path d="M354 177L386 92M361 86L411 98M436 105H496V74" stroke="#293735" stroke-width="10" stroke-linecap="round" fill="none"/>
               <path d="M84 214 H650" class="tractor-ground" />
               <circle cx="168" cy="216" r="42" class="tractor-front" />
               <circle cx="168" cy="216" r="19" class="tractor-hub" />
@@ -919,7 +915,8 @@
                   <rect x="30" y="164" width="170" height="10" rx="3" class="engine-bed" />
                   <path d="M52 84 H128 Q140 84 140 96 V156 H52 Z" class="engine-tank" />
                   <rect x="24" y="124" width="34" height="42" rx="6" class="engine-cylinder" />
-                  <path d="M75 64 H112 L106 84 H82 Z" class="engine-stack" />
+                  <path d="M74 84 V22 H92 V84 M64 51 V8 H102 V51 Z" fill="#314242"/>
+                  <path d="M30 122V166 M40 122V166 M50 122V166" stroke="#314242" stroke-width="4"/>
                   {#if tractorEngineSteam > 0}
                     <g class="engine-steam" style={`--steam-level:${tractorEngineSteam.toFixed(2)};`} aria-hidden="true">
                       <path d="M88 62 C76 52, 96 45, 84 35 C75 27, 88 19, 101 24" />
@@ -1011,6 +1008,7 @@
             </svg>
           </div>
 
+          </DriveDisplay>
           <section class="rpm-affiliate-rotator" aria-label="Recommended tractor drive supplies">
             <div class="rpm-affiliate-grid">
               {#each (active ? rotatingAffiliateCards : []) as card (card.href)}
@@ -1136,36 +1134,8 @@
 
     <section class="rpm-output" aria-label="Calculator results">
       <div class="rpm-animation-panel rpm-live-display">
-        <div class="rpm-animation-header">
-          <div>
-            <h3 class="drive-reading">Mixer speed <strong>{fmt(calc.finalRpm, 1)} rpm</strong></h3>
-          </div>
-          <div class="rpm-display-tools">
-            {#if showAnimation}
-              <div class="rpm-render-controls rpm-header-render-controls">
-                <label class="rpm-range-control" for="renderEngineRpm">
-                  <span>Engine RPM <strong>{Number(n1)}</strong></span>
-                  <input id="renderEngineRpm" type="range" min="0" max={engineSliderMax} step="0.125" bind:value={n1} />
-                </label>
-                <p class="rpm-toolbar-note">Tap a pulley to twist the belt</p>
-              </div>
-            {/if}
-            <div class="rpm-display-tabs" role="group" aria-label="Live display layers">
-              {#each renderLayers as layer}
-                <button
-                  type="button"
-                  class:active={layer.active}
-                  aria-pressed={layer.active}
-                  on:click={() => toggleRenderLayer(layer.id)}
-                >
-                  {layer.label}
-                </button>
-              {/each}
-            </div>
-
-          </div>
-        </div>
-
+        <DriveDisplay {mode} {active} {calc} bind:n1 {engineSliderMax} mixerStatus={iceCreamMaker}
+          layers={renderLayers} toggleLayer={toggleRenderLayer} {updateBelt} {updateStraight} {applyLayout}>
         <div use:observePreview class="rpm-animation-stack rpm-sequence-view">
           {#if showAnimation && visibleRenderStages.length > 0}
             {@const shaftStart = 150}
@@ -1477,6 +1447,7 @@
           {/if}
         </div>
 
+        </DriveDisplay>
         <section class="rpm-affiliate-rotator" aria-label="Recommended drive supplies">
           <div class="rpm-affiliate-grid">
             {#each (active ? rotatingAffiliateCards : []) as card (card.href)}
