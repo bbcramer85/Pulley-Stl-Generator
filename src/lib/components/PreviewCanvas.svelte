@@ -9,9 +9,14 @@
   export let projectKey;
   export let labelSpec = null;
   export let wrapSelection = null;
+  export let previewLinks = [];
+  export let hoveredProduct = null;
+  export let onShop = () => {};
   export let onResetView;
   let lastTap;
   let tapStart;
+  let pressedLink;
+  let shopTimer;
   export let onViewChange = () => {};
   export let onZoomChange = () => {};
   export let onHeadGasketDelete = () => {};
@@ -33,6 +38,7 @@
   $: if (!mesh?.hitTargets?.includes(highlightedOpening)) highlightedOpening = null;
 
   $: previewMode = mesh?.kind === "dxf" ? "dxf" : "mesh";
+  $: if (mesh !== webglRenderer?.mesh) clearProductTarget();
   $: canShowWrap = Boolean(mesh?.derived?.miady && ["cutaway", "breakdown", "assembly", "body"].includes(mesh.derived.part));
   $: updateWrap(canShowWrap ? labelSpec : null, wrapSelection);
   $: showMeshOutline = !["lineshaftHanger", "speedReductionBracket"].includes(projectKey);
@@ -106,6 +112,18 @@
     webglCanvas = null;
   }
 
+  function productAt(event) {
+    if (!previewLinks.length || !mesh || webglRenderer?.mesh !== mesh) return null;
+    const part = webglRenderer.partAt(event.clientX, event.clientY);
+    return previewLinks.find(link => link.parts.includes(part)) ?? null;
+  }
+
+  function clearProductTarget() {
+    clearTimeout(shopTimer);
+    pressedLink = null;
+    hoveredProduct = null;
+  }
+
   function pointerContact() {
     const [a, b = a] = pointers.values();
     return {
@@ -149,6 +167,7 @@
 
   function handlePointerDown(event) {
     if (event.button !== 0 || pointers.size >= 2) return;
+    clearProductTarget();
     const first = pointers.size === 0;
     tapStart = first ? event : null;
     if (!first) lastTap = null;
@@ -160,12 +179,18 @@
       return;
     }
     event.preventDefault();
+    if (first) pressedLink = productAt(event);
     dragging = true;
     if (first) localView = view;
   }
 
   function handlePointerMove(event) {
+    if (!pointers.size && previewLinks.length && event.pointerType === "mouse") {
+      hoveredProduct = productAt(event)?.product ?? null;
+      return;
+    }
     if (tapStart && Math.hypot(event.clientX - tapStart.clientX, event.clientY - tapStart.clientY) > 6) tapStart = null;
+    if (pressedLink && tapStart) return;
     if (previewMode === "dxf" && pointers.has(event.pointerId)) {
       moveDrawingGesture(event);
       return;
@@ -197,6 +222,7 @@
   function handlePointerUp(event) {
     if (!pointers.delete(event.pointerId)) return;
     if (tapStart && event.type === "pointerup" && event.timeStamp - tapStart.timeStamp < 400 &&
+        Math.hypot(event.clientX - tapStart.clientX, event.clientY - tapStart.clientY) <= 6 &&
         !(projectKey === "headGasket" && openingAt(event))) {
       if (lastTap && lastTap.mesh === mesh && event.timeStamp - lastTap.time < 320 &&
           Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 24) {
@@ -206,7 +232,13 @@
         return;
       }
       lastTap = { mesh, time: event.timeStamp, x: event.clientX, y: event.clientY };
+      if (pressedLink && pressedLink.href === productAt(event)?.href) {
+        const link = pressedLink;
+        // Allow a second tap to reset the view before opening the paid link.
+        shopTimer = setTimeout(() => onShop(link), 320);
+      }
     } else lastTap = null;
+    pressedLink = null;
     if (previewMode === "dxf") {
       if (!dragMoved && projectKey === "headGasket" && drawingGesture?.mesh === mesh &&
           Math.hypot(event.clientX - drawingGesture.contact.clientX, event.clientY - drawingGesture.contact.clientY) < 5) {
@@ -256,6 +288,7 @@
   }
 
   function handleWheel(event) {
+    clearProductTarget();
     if (isMobilePreviewLayout()) return;
     event.preventDefault();
     const nextZoom = Math.min(5.5, Math.max(0.35, view.zoom * Math.exp(-event.deltaY * 0.0012)));
@@ -277,6 +310,7 @@
   afterUpdate(requestRender);
 
   onDestroy(() => {
+    clearProductTarget();
     wrapRequest++;
     window.removeEventListener("resize", requestRender);
     disposeWebglRenderer();
@@ -292,7 +326,7 @@
     aria-describedby={projectKey === "headGasket" ? "gasket-edit-hint" : undefined}
     tabindex={projectKey === "headGasket" ? 0 : undefined}
     on:keydown={handleOpeningKey}
-    on:pointerleave={() => highlightedOpening = null}
+    on:pointerleave={() => { highlightedOpening = null; hoveredProduct = null; }}
     on:blur={() => highlightedOpening = null}
     on:pointerdown={handlePointerDown}
     on:pointermove={handlePointerMove}
@@ -302,6 +336,8 @@
     on:wheel={handleWheel}
     on:webglcontextrestored={requestRender}
     class:mesh-preview={previewMode === "mesh"}
+    class:shop-target={Boolean(hoveredProduct)}
+    title={hoveredProduct ? `Click to purchase ${previewLinks.find(link => link.product === hoveredProduct)?.label ?? hoveredProduct}` : undefined}
     class:drawing-preview={previewMode === "dxf"}
     class:gasket-opening={!!highlightedOpening}
   ></canvas>

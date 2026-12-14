@@ -160,9 +160,18 @@ function applySlaPreset(fieldKey, value, params) {
 function slaHardware(params) {
   const battery = slaBatteryPresets[params.batteryPreset]?.product;
   const [posts, button] = slaHardwareProducts;
-  const links = [{ ...posts, product: "Binding posts" }];
-  if (battery) links.unshift({ ...battery, product: "Battery" });
-  if (params.switchPosition !== "none") links.push({ ...button, product: "Switch" });
+  const links = [{
+    ...posts, product: "Binding posts",
+    parts: ["positivePost", "negativePost", "positiveKnob", "negativeKnob"],
+  }];
+  if (battery) links.unshift({
+    ...battery, product: "Battery",
+    parts: ["battery", "batteryCover", "negative", "positive", "negativeTab", "positiveTab"],
+  });
+  if (params.switchPosition !== "none") links.push({
+    ...button, product: "Switch",
+    parts: ["switchBarrel", "switchBezel", "switchButton", "switchContacts"],
+  });
   return links;
 }
 
@@ -636,7 +645,7 @@ export async function generateDryCellBatteryMesh(d, module) {
     return [clip, keep(clip.rotate([0, 0, 180]))];
   }
 
-  function miadyBody() {
+  function miadyBody(interior = null) {
     const h = d.caseHeight;
     const r = d.radius;
     const inside = d.inside;
@@ -658,7 +667,9 @@ export async function generateDryCellBatteryMesh(d, module) {
       [inside - 0.95, d.floor + 0.7], [inside - 2.8, d.floor], [0, d.floor],
     ];
     const shell = keep(Manifold.revolve([profile], SEGMENTS));
-    const rails = miadyBatteryClips();
+    const clips = miadyBatteryClips();
+    const corners = [];
+    const rails = [];
     const cuts = [];
     const reach = d.seatY + 5;
     const strapX = d.packWidth * MIADY_STRAP_OFFSET;
@@ -677,16 +688,17 @@ export async function generateDryCellBatteryMesh(d, module) {
         const yOutside = Math.min(y, y + ySide * 3);
         const xStart = Math.min(x + xSide * 3, x - xSide * 12);
         const yStart = Math.min(y + ySide * 3, y - ySide * 12);
-        rails.push(
+        corners.push(
           roundedBlock(xOutside, yStart, d.floor - EPSILON, 3, 15, 25, 0.8),
           roundedBlock(xStart, yOutside, d.floor - EPSILON, 15, 3, 25, 0.8),
         );
       }
     }
+    const mounts = [];
     const mountRadius = MIADY_MOUNT_DIAMETER / 2;
     for (const x of [-d.mountX, d.mountX]) {
       for (const y of [-d.mountY, d.mountY]) {
-        rails.push(cylinder(x, y, d.floor - EPSILON, 3.5 + EPSILON, 7.2, 6.4));
+        mounts.push(cylinder(x, y, d.floor - EPSILON, 3.5 + EPSILON, 7.2, 6.4));
         cuts.push(
           cylinder(x, y, -EPSILON, d.mountDepth + EPSILON, mountRadius),
           cylinder(x, y, -EPSILON, 0.75 + EPSILON, mountRadius + 0.4, mountRadius),
@@ -704,10 +716,19 @@ export async function generateDryCellBatteryMesh(d, module) {
       const padDepth = face - d.inside + 0.7;
       const pad = cylinder(0, 0, 0, padDepth, SWITCH_SIDE_PAD_DIAMETER / 2);
       const nutRecess = cylinder(0, 0, SWITCH_PANEL_THICKNESS, padDepth - SWITCH_PANEL_THICKNESS + EPSILON, 9.3);
-      rails.push(sideSwitchPlacement(pad, face));
+      mounts.push(sideSwitchPlacement(pad, face));
       cuts.push(...[...switchOpening(SWITCH_PANEL_THICKNESS), nutRecess].map((cut) => sideSwitchPlacement(cut, face)));
     }
-    return subtract(union([shell, ...rails]), cuts);
+    // Section only the outer wall. Both clips and all four locating corners
+    // come from the same solids as the printable enclosure.
+    if (interior) {
+      const floor = keep(shell.trimByPlane([0, 0, -1], -d.floor));
+      const rearHalf = keep(shell.trimByPlane([0, -1, 0], 0));
+      interior.body = solidTriangles(subtract(union([floor, rearHalf, ...rails, ...mounts]), cuts));
+      interior.clips = solidTriangles(union(clips));
+      interior.corners = solidTriangles(union(corners));
+    }
+    return subtract(union([shell, ...clips, ...rails, ...corners, ...mounts]), cuts);
   }
 
   function hardwareCuts(x, y, radius) {
@@ -1028,7 +1049,8 @@ export async function generateDryCellBatteryMesh(d, module) {
 
   try {
     if (d.miady && ["cutaway", "breakdown", "assembly"].includes(d.part)) {
-      const can = miadyBody();
+      const interior = d.part === "cutaway" ? {} : null;
+      const can = miadyBody(interior);
       const cap = lid();
       const layoutLid = solidTriangles(translate(cap, d.caseDiameter + 7, 0, 0));
       const body = solidTriangles(can);
@@ -1038,20 +1060,23 @@ export async function generateDryCellBatteryMesh(d, module) {
       if (d.part !== "breakdown") {
         const lidZ = d.caseHeight - d.lidRecess;
         const installedLid = translate(keep(cap.rotate([0, 180, 0])), 0, 0, lidZ);
-        if (d.part === "cutaway") {
-          const rearHalf = (solid, edgeY = 0) => solidTriangles(keep(solid.trimByPlane([0, -1, 0], -edgeY)));
+        if (interior) {
           const lidEdge = d.switchPosition === "top" ? SWITCH_TOP_Y + SWITCH_RECESS_DIAMETER / 2 + 2 : 0;
-          previewParts = { body: rearHalf(can), lid: rearHalf(installedLid, lidEdge) };
+          const sectionLid = keep(installedLid.trimByPlane([0, -1, 0], -lidEdge));
+          previewParts = { ...interior, lid: solidTriangles(sectionLid) };
         } else {
           previewParts.lid = solidTriangles(installedLid);
         }
         const hardware = installedHardwarePreview(lidZ);
         Object.assign(previewParts, installedBatteryPreview(), hardware.parts);
-        previewColors = { body: 0x8ec0a9, lid: 0xaccdb7, battery: 0x3a4248, batteryCover: 0x22292e,
+        const caseGreen = 0x8ec0a9;
+        previewColors = { body: caseGreen, lid: 0xaccdb7, clips: caseGreen, corners: caseGreen,
+          battery: 0x3a4248, batteryCover: 0x22292e,
           positive: 0xb44839, negative: 0x24292c, positiveTab: 0xc1c5c5, negativeTab: 0xc1c5c5, ...hardware.colors };
       }
       return {
         triangles: d.part === "breakdown" ? exportTriangles : Object.values(previewParts).flat(),
+        translucentParts: interior ? ["battery", "batteryCover"] : null,
         exportTriangles,
         fileSuffix: d.switchPosition === "none" ? "print-layout" : `${d.switchPosition}-switch-print-layout`,
         derived: d,

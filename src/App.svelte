@@ -44,6 +44,8 @@
   let activeDrive = "speed";
   let previewPanel;
   let expandButton;
+  const productAnchors = {};
+  let hoveredProduct = null;
 
   async function copyProjectLink() {
     const url = new URL(location.href);
@@ -184,6 +186,9 @@
   $: tapToSave = viewportWidth <= 900 || matchMedia("(pointer: coarse)").matches;
   $: previewTitle = activeProject.exportType === "dxf" ? "Drawing preview" : "Model preview";
   $: activeParams = tourPartParams ?? paramsByProject[projectKey];
+  $: previewLinks = !tourActive && activeProject.hardwareLinks && ["assembly", "cutaway"].includes(activeParams.part)
+    ? activeProject.hardwareLinks(activeParams).filter(link => activeParams.part === "cutaway" || link.product !== "Battery")
+    : [];
   $: if (projectKey === batteryKey && !tourActive) setBatteryChoice(activeParams);
   $: labelSpec = derived ? activeProject.labelSpec?.(derived) : null;
   $: engine.setUnit(unit);
@@ -320,7 +325,7 @@
   function defaultPreviewViewFor(key = projectKey) {
     const preset = projectPreviewViews[key] || defaultMeshView;
     if (key === "miadyDryCellBattery" && paramsByProject[key].part === "cutaway") {
-      return { ...preset, rotX: -1.25, rotZ: Math.PI - 0.22 };
+      return { ...preset, rotX: -1.13, rotZ: Math.PI - 0.32, zoom: 1.1 };
     }
     if (key === "miadyDryCellBattery" && paramsByProject[key].part === "breakdown") {
       return { ...preset, rotX: -0.34, rotZ: -0.15 };
@@ -790,7 +795,13 @@
                   {activeParams.part === "cutaway" ? "Show assembled" : "See inside"}
                 </button>
               </div>
-              <p class="export-contents">STL includes {activeParams.part === "body" ? "the case body" : activeParams.part === "lid" ? "the lid" : "the full body and lid"}. Hardware is preview only.</p>
+              <p class="export-contents">
+                {#if activeParams.part === "cutaway"}
+                  The STL includes the full body, both catches, all four corner guides and the lid.
+                {:else}
+                  STL includes {activeParams.part === "body" ? "the case body" : activeParams.part === "lid" ? "the lid" : "the full body and lid"}. Hardware is preview only.
+                {/if}
+              </p>
             {/if}
             {#if activeProject.exportType === "dxf"}
               <p class="drawing-touch-hint">Pinch to zoom. Drag to pan. Double-tap to reset.</p>
@@ -812,20 +823,38 @@
                 src={"./catalog/" + projectKey + ".webp"} alt={activeProject.label} />
             </button>
           {:else}
-            <PreviewCanvas
-              onResetView={resetPreviewView}
-              {mesh}
-              {view}
-              {labelSpec}
-              {wrapSelection}
-              context={previewContext}
-              {projectKey}
-              onViewChange={(nextView) => {
-                view = nextView;
-              }}
-              onZoomChange={setPreviewZoom}
-              onHeadGasketDelete={handleHeadGasketDelete}
-            />
+            <div class="preview-stage" class:shoppable={previewLinks.length > 0}>
+              {#if previewLinks.length}
+                <div class="model-products">
+                  <strong>Click to purchase</strong>
+                  {#each previewLinks as link (link.href)}
+                    <a bind:this={productAnchors[link.product]} class:pointed={hoveredProduct === link.product}
+                      href={link.href} target="_blank" rel="sponsored noopener noreferrer"
+                      title={link.label} aria-label={"Shop " + link.label + " on Amazon (paid link)"}
+                      on:click={() => track(projectKey, "affiliate", link.product)}>
+                      {link.product === "Binding posts" ? "Posts" : link.product}
+                    </a>
+                  {/each}
+                </div>
+              {/if}
+              <PreviewCanvas
+                onResetView={resetPreviewView}
+                {previewLinks}
+                bind:hoveredProduct
+                onShop={link => productAnchors[link.product]?.click()}
+                {mesh}
+                {view}
+                {labelSpec}
+                {wrapSelection}
+                context={previewContext}
+                {projectKey}
+                onViewChange={(nextView) => {
+                  view = nextView;
+                }}
+                onZoomChange={setPreviewZoom}
+                onHeadGasketDelete={handleHeadGasketDelete}
+              />
+            </div>
             <MetricPills rows={metricRows} {projectKey} />
           {/if}
         {/snippet}

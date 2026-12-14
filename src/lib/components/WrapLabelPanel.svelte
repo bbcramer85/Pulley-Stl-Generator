@@ -115,7 +115,7 @@
   </label>
   <label class="label-preview-toggle">
     <input type="checkbox" bind:checked={showLabel} />
-    Show label on 3D model
+    Show label on case exterior
   </label>
   <label class="field field-select" for="wrapLabelPaper">
     <span class="field-label"><span>Print format</span></span>

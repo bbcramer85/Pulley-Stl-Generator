@@ -21,6 +21,7 @@ export class MeshPreviewRenderer {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10000, 10000);
+    this.raycaster = new THREE.Raycaster();
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
@@ -42,6 +43,13 @@ export class MeshPreviewRenderer {
       metalness: 0.08,
       flatShading: true,
       side: THREE.DoubleSide,
+    });
+    this.translucentMaterial = new THREE.MeshStandardMaterial({
+      roughness: 0.8,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
     });
     this.outlineMaterial = new THREE.LineBasicMaterial({
       color: 0x315f58,
@@ -110,7 +118,8 @@ export class MeshPreviewRenderer {
       this.fitRadius = Math.max(this.fitRadius, guides.radius + guides.center.length());
     }
 
-    this.meshObject = new THREE.Mesh(this.geometry, this.material);
+    const materials = mesh.translucentParts ? [this.material, this.translucentMaterial] : this.material;
+    this.meshObject = new THREE.Mesh(this.geometry, materials);
     this.group.add(this.meshObject);
 
     this.updateOutlineObject();
@@ -120,6 +129,27 @@ export class MeshPreviewRenderer {
       this.guideObject.renderOrder = 10;
       this.group.add(this.guideObject);
     }
+  }
+
+  partAt(clientX, clientY) {
+    if (!this.meshObject || !this.mesh.previewColors) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this.raycaster.setFromCamera({
+      x: 2 * (clientX - rect.left) / rect.width - 1,
+      y: 1 - 2 * (clientY - rect.top) / rect.height,
+    }, this.camera);
+    const [hit] = this.raycaster.intersectObject(this.meshObject, false);
+    if (!hit) return null;
+
+    // The combined mesh stores the triangles in previewParts order. Only the
+    // nearest face can be picked, so the case and clips block hardware behind them.
+    let end = 0;
+    for (const [part, triangles] of Object.entries(this.mesh.previewParts)) {
+      end += triangles.length;
+      if (hit.faceIndex < end) return part;
+    }
+    return null;
   }
 
   updateOutlineObject() {
@@ -252,6 +282,7 @@ export class MeshPreviewRenderer {
   dispose() {
     this.disposeMeshObjects();
     this.material.dispose();
+    this.translucentMaterial.dispose();
     this.outlineMaterial.dispose();
     this.guideMaterial.dispose();
     this.renderer.dispose();
@@ -283,6 +314,12 @@ function geometryFromMesh(mesh) {
     const colors = new Float32Array(positions.length);
     let index = 0;
     for (const [part, triangles] of Object.entries(mesh.previewParts)) {
+      if (mesh.translucentParts) {
+        const material = mesh.translucentParts.includes(part) ? 1 : 0;
+        const previous = geometry.groups.at(-1);
+        if (previous?.materialIndex === material) previous.count += triangles.length * 3;
+        else geometry.addGroup(index / 3, triangles.length * 3, material);
+      }
       const color = new THREE.Color(mesh.previewColors[part] ?? MODEL_COLOR);
       for (let i = 0; i < triangles.length * 3; i++, index += 3) color.toArray(colors, index);
     }
