@@ -11,6 +11,7 @@
   let targetMax = 60;
   let useDrive = true;
   let showAnimation = true;
+  let fitDrive = false;
   let driveDia = 24;
   let driveUnit = "in";
   let showBeltTrain = true;
@@ -58,6 +59,22 @@
 
     lastAffiliateSignature = nextCards.map((card) => card.href).join("|");
     rotatingAffiliateCards = nextCards;
+  }
+
+  function observePreview(node) {
+    let firstAppearance = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      node.classList.toggle("preview-offscreen", !entry.isIntersecting);
+      if (entry.isIntersecting && firstAppearance) {
+        firstAppearance = false;
+        if (window.matchMedia("(max-width: 620px)").matches) {
+          // Start at the output pulley so the mixer or drive wheel is in view.
+          node.scrollLeft = node.scrollWidth - node.clientWidth;
+        }
+      }
+    });
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
   }
 
   onMount(() => {
@@ -578,6 +595,13 @@
   }
 </script>
 
+{#snippet mobilePreviewTools()}
+  <div class="mobile-preview-tools">
+    <span>{fitDrive ? "Whole drive" : "Swipe to explore"}</span>
+    <button type="button" on:click={() => { fitDrive = !fitDrive; }}>{fitDrive ? "Enlarge drive" : "Fit drive"}</button>
+  </div>
+{/snippet}
+
 {#if mode === "tractor"}
   {@const tractorStages = calc.orderedStages}
   {@const tractorShaftStart = 150}
@@ -741,14 +765,16 @@
                   <span>Engine RPM <strong>{Number(n1)}</strong></span>
                   <input id="tractorRenderEngineRpm" type="range" min="0" max={engineSliderMax} step="0.125" bind:value={n1} />
                 </label>
-                <p class="rpm-toolbar-note">Click pulley to twist belt</p>
+                <p class="rpm-toolbar-note">Tap a pulley to twist the belt</p>
               </div>
             </div>
           </div>
 
-          <div class="rpm-animation-stack rpm-sequence-view tractor-sequence">
+          {@render mobilePreviewTools()}
+          <div use:observePreview class:fit-drive={fitDrive} class="rpm-animation-stack rpm-sequence-view tractor-sequence">
             <svg
               class="rpm-stage-svg tractor-svg tractor-page-svg"
+              style="--detail-width: 650px"
               class:drivetrain-blown={tractorEngineFailed}
               viewBox="0 0 760 300"
               role="img"
@@ -1015,7 +1041,7 @@
                   <span>Engine RPM <strong>{Number(n1)}</strong></span>
                   <input id="renderEngineRpm" type="range" min="0" max={engineSliderMax} step="0.125" bind:value={n1} />
                 </label>
-                <p class="rpm-toolbar-note">Click pulley to twist belt</p>
+                <p class="rpm-toolbar-note">Tap a pulley to twist the belt</p>
               </div>
             {/if}
             <div class="rpm-display-tabs" role="group" aria-label="Live display layers">
@@ -1034,7 +1060,8 @@
           </div>
         </div>
 
-        <div class="rpm-animation-stack rpm-sequence-view">
+        {#if hasVisibleRenderLayer}{@render mobilePreviewTools()}{/if}
+        <div use:observePreview class:fit-drive={fitDrive} class="rpm-animation-stack rpm-sequence-view">
           {#if showAnimation && visibleRenderStages.length > 0}
             {@const shaftStart = 150}
             {@const shaftY = 118}
@@ -1053,6 +1080,7 @@
             {@const engineSteam = steamLevel(engineRpm)}
             <svg
               class="rpm-stage-svg linked-belt-svg"
+              style={`--detail-width: ${beltChainWidth * 0.9}px`}
               class:drivetrain-blown={engineFailed}
               viewBox={`0 0 ${beltChainWidth} 220`}
               role="img"
@@ -1207,6 +1235,7 @@
             {@const emptyEngineSteam = steamLevel(emptyEngineRpm)}
             <svg
               class="rpm-stage-svg linked-belt-svg icecream-empty-drive-svg"
+              style="--detail-width: 684px"
               class:drivetrain-blown={emptyEngineFailed}
               viewBox="0 0 760 220"
               role="img"

@@ -18,6 +18,8 @@
   const projectConfigs = createProjectConfigs();
   const initialParams = Object.fromEntries(projectOrder.map((key) => [key, cloneDefaults(projectConfigs[key])]));
   const defaultMeshView = {
+    panX: 0,
+    panY: 0,
     rotX: -0.58,
     rotZ: 0.72,
     zoom: 1,
@@ -98,10 +100,8 @@
   };
   $: designing = Boolean(projectKeysByCategory[workspace]);
   $: calculating = workspace === "speed" || workspace === "tractor";
-  let lastCalculator = "speed";
   let speedOpened = false;
   let tractorOpened = false;
-  $: if (calculating) lastCalculator = workspace;
   $: if (workspace === "speed") speedOpened = true;
   $: if (workspace === "tractor") tractorOpened = true;
   $: counterPageKey = countersReady && tourStep < 0 ? (projectKeysByCategory[workspace] ? projectKey : workspace) : null;
@@ -312,16 +312,7 @@
 
   function fitDxfPreviewAfterLayout(project = activeProject) {
     if (project?.exportType !== "dxf") return;
-    view = {
-      ...view,
-      zoom: 1,
-    };
-    requestAnimationFrame(() => {
-      view = {
-        ...view,
-        zoom: 1,
-      };
-    });
+    view = { ...view, zoom: 1, panX: 0, panY: 0 };
   }
 
   function setPreviewZoom(zoom) {
@@ -546,7 +537,7 @@
     {/if}
     <nav class="task-nav" aria-label="Workshop tools">
       <button aria-current={designing ? "page" : undefined} on:click={() => setWorkspace(projectCategoryForKey(projectKey))}>Part designer</button>
-      <button aria-current={calculating ? "page" : undefined} on:click={() => setWorkspace(lastCalculator)}>Drive calculators</button>
+      <button aria-current={calculating ? "page" : undefined} on:click={() => setWorkspace("speed")}>Drive calculators</button>
       <button aria-current={workspace === "hit-and-miss" ? "page" : undefined} on:click={() => setWorkspace("hit-and-miss")}>Hit &amp; Miss Engine Model</button>
       <button type="button" class="tour-trigger" data-tour-control bind:this={tourTrigger} on:click={toggleWorkshopTour}>
         {tourStep >= 0 ? "End tour" : tourSeen ? "Replay tour" : "Take a quick tour"}
@@ -592,6 +583,9 @@
             <button on:click={resetPreviewView}>Fit</button>
             <button aria-label="Zoom in" on:click={() => setPreviewZoom(view.zoom * 1.18)}>+</button>
           </div>
+          {#if activeProject.exportType === "dxf"}
+            <p class="drawing-touch-hint">Pinch to zoom. Drag to explore. Fit shows the whole gasket.</p>
+          {/if}
           {#if projectKey === "headGasket"}
             <div class="gasket-edit-guide">
               <p id="gasket-edit-hint">Click or tap a shaded water jacket port or bolt hole to remove it.</p>

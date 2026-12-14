@@ -97,9 +97,11 @@ export function getDxfPreviewTransform(canvas, mesh, view) {
   const modelW = Math.max(0.001, maxX - minX);
   const modelH = Math.max(0.001, maxY - minY);
   const scale = Math.min((width * fitRatio) / modelW, (height * fitRatio) / modelH) * view.zoom;
-  const offsetX = width / 2 - ((minX + maxX) / 2) * scale;
-  const offsetY = height / 2 + ((minY + maxY) / 2) * scale;
-  return { scale, offsetX, offsetY };
+  const panLimitX = Math.max(0, (modelW * scale - width * fitRatio) / 2);
+  const panLimitY = Math.max(0, (modelH * scale - height * fitRatio) / 2);
+  const offsetX = width / 2 - ((minX + maxX) / 2) * scale + (view.panX ?? 0) * panLimitX;
+  const offsetY = height / 2 + ((minY + maxY) / 2) * scale + (view.panY ?? 0) * panLimitY;
+  return { scale, offsetX, offsetY, panLimitX, panLimitY };
 }
 
 function drawDxfArc(ctx, entity, toScreen) {

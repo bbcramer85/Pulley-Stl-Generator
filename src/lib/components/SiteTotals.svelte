@@ -34,7 +34,7 @@
 
 <footer class="site-totals">
   {#if counts}
-    <span>{format.format(counts.visits)} visits</span>
-    <span>{format.format(counts.downloads)} downloads</span>
+    <span>{format.format(counts.visits)}</span>
+    <span>{format.format(counts.downloads)}</span>
   {/if}
 </footer>

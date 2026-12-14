@@ -2797,7 +2797,58 @@ label.field-label { pointer-events: auto; }
 .workshop .drive-reading { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: .85rem; }
 .drive-reading strong { color: var(--teal-dark); font-size: 1.3rem; font-variant-numeric: tabular-nums; }
 .workshop .rpm-stage { border-style: solid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mobile-preview-tools { display: none; }
+.drawing-touch-hint { display: none; }
+#previewCanvas.drawing-preview { touch-action: none; user-select: none; }
+.preview-offscreen svg * { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .rpm-sequence-view svg * { animation-play-state: paused; }
+}
 @media (max-width: 900px) {
   .workshop .rpm-animation-header > div:first-child { display: block; }
+  .workshop .app-shell.dxf-workspace,
+  .workshop .app-shell.dxf-workspace:has(.controls input[type="number"]:focus) {
+    grid-template-rows: auto auto;
+    align-content: start;
+    overflow: hidden auto;
+  }
+  .workshop .app-shell.dxf-workspace > .preview-panel,
+  .workshop .app-shell.dxf-workspace .control-panel:has(.controls input[type="number"]:focus) + .preview-panel {
+    grid-template-rows: auto clamp(230px, min(92vw, 52dvh), 530px) auto;
+  }
+  .workshop .dxf-workspace .control-panel { overflow: visible; }
+  .drawing-touch-hint {
+    display: block; flex-basis: 100%; margin: 0;
+    color: var(--muted); font-size: .76rem;
+  }
   .workshop .drive-reading strong { font-size: 1.05rem; }
+  .workshop .calculator-shell { display: block; overflow: auto; }
+  .workshop .calculator-panel { display: block; overflow: visible; }
+  .workshop :is(.rpm-workspace, .tractor-workspace) {
+    grid-template-rows: auto auto;
+    height: auto; overflow: visible;
+  }
+  .workshop .rpm-output { padding: 0; }
+  .workshop .rpm-controls { overflow: visible; }
+  .workshop .rpm-animation-panel { display: block; height: auto; border: 0; }
+  .workshop .rpm-animation-stack.rpm-sequence-view {
+    display: block; height: auto; overflow: auto hidden; overscroll-behavior-x: contain;
+  }
+  .workshop .rpm-sequence-view > .rpm-stage-svg {
+    display: block; width: 100%; height: auto; min-height: 0; overflow: hidden;
+  }
+}
+@media (max-width: 620px) {
+  .mobile-preview-tools {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 10px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: .76rem;
+  }
+  .mobile-preview-tools button {
+    min-height: 40px; padding-inline: 12px; background: transparent;
+    color: var(--teal-dark); font-weight: 700; cursor: pointer;
+  }
+  .workshop .rpm-sequence-view:not(.fit-drive) > .rpm-stage-svg {
+    width: max(135%, var(--detail-width, 468px));
+  }
 }
