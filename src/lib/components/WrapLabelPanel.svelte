@@ -1,7 +1,7 @@
 <script>
   import { onDestroy } from "svelte";
-  import { createDownload, releaseDownload, startDesktopDownload } from "../download.js";
-  import { recordDownload } from "../site-counts.js";
+  import { createDownload, releaseDownload } from "../download.js";
+  import DownloadPrompt from "./DownloadPrompt.svelte";
   import { formatMillimeters } from "../state/control-utils.js";
   import { labelDesigns, labelPrintLayout } from "../wrap-label-layout.js";
 
@@ -12,6 +12,7 @@
   export let engine;
   export let canDownload;
   let kitDownload = null;
+  let downloadPrompt;
   export let unit;
   export let onPreviewChange = () => {};
 
@@ -32,6 +33,7 @@
   $: onPreviewChange(showLabel ? { design, scan } : null);
 
   function clearLabelDownload() {
+    downloadPrompt?.reset();
     releaseDownload(kitDownload);
     kitDownload = null;
     releaseDownload(labelDownload);
@@ -53,17 +55,20 @@
     failed = false;
     message = "Preparing the case, lid and label…";
     try {
+      await downloadPrompt.prepare("ZIP");
+      if (destroyed || request !== downloadSettings) return;
       const { makeBatteryKit } = await import("../battery-kit.js");
       const file = await makeBatteryKit(request);
       if (destroyed || request !== downloadSettings) return;
       const name = "dry-cell-" + params.batteryPreset + "-" + params.switchPosition + ".zip";
       kitDownload = createDownload(file, name, projectKey);
-      startDesktopDownload(kitDownload);
+      downloadPrompt.ready(kitDownload);
       message = "Project ZIP ready to save.";
     } catch (error) {
       if (destroyed || request !== downloadSettings) return;
       failed = true;
       message = error.message || "Unable to prepare this project.";
+      downloadPrompt.fail(message);
     } finally {
       busy = false;
     }
@@ -76,19 +81,22 @@
     failed = false;
     message = "";
     try {
+      await downloadPrompt.prepare("PDF");
+      if (destroyed || request !== downloadSettings) return;
       const { makeWrapLabelPdf } = await import("../wrap-label-pdf.js");
       const bytes = await makeWrapLabelPdf(request);
       if (destroyed || request !== downloadSettings) return;
       const size = `${request.spec.width.toFixed(1)}x${request.spec.height.toFixed(1)}mm`;
       const fileName = `vintage-dry-cell-${request.design}-${size}-${request.paper}.pdf`;
       labelDownload = createDownload(new Blob([bytes], { type: "application/pdf" }), fileName, request.projectKey);
-      startDesktopDownload(labelDownload);
+      downloadPrompt.ready(labelDownload);
       message = "PDF ready to save.";
     } catch (error) {
       if (destroyed || request !== downloadSettings) return;
       console.error(error);
       failed = true;
       message = request.scan ? "Unable to read that scan. Choose the JPG or PNG file from the archive." : "Unable to create the label PDF. Try again.";
+      downloadPrompt.fail(message);
     } finally {
       busy = false;
     }
@@ -101,6 +109,10 @@
   });
 </script>
 
+<DownloadPrompt bind:this={downloadPrompt} onRequested={() => {
+  failed = false;
+  message = "Download requested. Check your Downloads folder.";
+}} />
 <section class="wrap-label" aria-labelledby="wrapLabelHeading">
   <h2 id="wrapLabelHeading">Paper wrap label</h2>
   <label class="field field-select" for="wrapLabelDesign">
@@ -150,7 +162,7 @@
     </p>
   {/if}
   {#if labelDownload}
-    <a class="primary-action save-file" href={labelDownload.url} download={labelDownload.fileName} on:click={() => recordDownload(labelDownload.pageKey)}>Save PDF</a>
+    <a class="primary-action save-file" href={labelDownload.url} download={labelDownload.fileName} on:click={() => downloadPrompt.requestSave(labelDownload)}>Save PDF</a>
     <a class="status" href={labelDownload.url} target="_blank" rel="noopener"><u>Open PDF in a new tab</u></a>
   {:else}
     <button class="primary-action label-download" type="button" disabled={!spec || busy} on:click={downloadLabel}>
@@ -161,7 +173,7 @@
   <p class="hint">Includes separate body and lid STLs, the selected wrap PDF and assembly instructions.</p>
   {#if kitDownload}
     <a class="primary-action save-file" href={kitDownload.url} download={kitDownload.fileName}
-      on:click={() => recordDownload(projectKey)}>Save project ZIP</a>
+      on:click={() => downloadPrompt.requestSave(kitDownload)}>Save project ZIP</a>
   {:else}
     <button type="button" class="primary-action label-download" disabled={busy || !spec || !canDownload}
       on:click={downloadKit}>Download complete project ZIP</button>

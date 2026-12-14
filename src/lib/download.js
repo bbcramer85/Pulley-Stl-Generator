@@ -16,9 +16,13 @@ export function releaseDownload(download) {
   }
 }
 
+export function needsSaveTap() {
+  return window.matchMedia("(max-width: 900px), (pointer: coarse)").matches;
+}
+
 export function startDesktopDownload({ url, fileName, pageKey }) {
   // Give mobile browsers a direct tap on the prepared file, after generation finishes.
-  if (window.matchMedia("(max-width: 900px), (pointer: coarse)").matches || navigator.userActivation?.isActive === false) return;
+  if (needsSaveTap() || navigator.userActivation?.isActive === false) return;
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;

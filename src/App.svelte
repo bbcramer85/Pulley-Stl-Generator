@@ -7,11 +7,12 @@
   import MetricPills from "./lib/components/MetricPills.svelte";
   import PreviewCanvas from "./lib/components/PreviewCanvas.svelte";
   import CreatorCard from "./lib/components/CreatorCard.svelte";
-  import { recordDownload, recordVisit, setBatteryChoice } from "./lib/site-counts.js";
+  import { recordVisit, setBatteryChoice } from "./lib/site-counts.js";
+  import DownloadPrompt from "./lib/components/DownloadPrompt.svelte";
   import SpeedCalculatorPage from "./lib/components/SpeedCalculatorPage.svelte";
   import SiteTotals from "./lib/components/SiteTotals.svelte";
   import HitAndMissPage from "./lib/components/HitAndMissPage.svelte";
-  import { createDownload, isBlockingWarning, prepareModelDownload, releaseDownload, startDesktopDownload } from "./lib/download.js";
+  import { createDownload, isBlockingWarning, prepareModelDownload, releaseDownload } from "./lib/download.js";
   import { legacy } from "./lib/legacy.js";
   import { cloneDefaults, createProjectConfigs, projectCategoryForKey, projectKeysByCategory, projectOrder } from "./lib/projects.js";
   import { applyLinkedPreset, formatControlValue, inputBounds, isFieldActive, normalizeParams } from "./lib/state/control-utils.js";
@@ -151,6 +152,8 @@
   let statusOverrideVariant = "";
   let isExporting = false;
   let modelDownload = null;
+  let downloadPrompt;
+  let saveRequested = false;
   let rebuildVersion = 0;
   let wrapSelection = null;
   const catalogTour = [
@@ -235,6 +238,8 @@
     const project = projectConfigs[key];
     if (!project) return;
     const version = ++rebuildVersion;
+    downloadPrompt?.reset();
+    saveRequested = false;
     fieldIssue = null;
     releaseDownload(modelDownload);
     modelDownload = null;
@@ -418,6 +423,8 @@
     statusOverride = "Preparing your file…";
 
     try {
+      await downloadPrompt.prepare(activeProject.exportType === "dxf" ? "DXF" : "STL");
+      if (version !== rebuildVersion) return;
       const { blob, fileName, exportResult } = await prepareModelDownload({
         engine,
         project: activeProject,
@@ -427,7 +434,8 @@
       });
       if (version !== rebuildVersion) return;
       modelDownload = createDownload(blob, fileName, downloadPageKey);
-      startDesktopDownload(modelDownload);
+      saveRequested = false;
+      downloadPrompt.ready(modelDownload);
       statusOverride = exportResult
         ? `One-piece STL ready to save. Joined ${exportResult.sourceComponentCount} shells into ${exportResult.unionedComponentCount} closed mesh.`
         : "File ready to save.";
@@ -435,6 +443,7 @@
       if (version !== rebuildVersion) return;
       console.error(error);
       statusOverride = error?.message || "Unable to prepare this download.";
+      downloadPrompt.fail(statusOverride);
       statusOverrideVariant = "warning";
     } finally {
       isExporting = false;
@@ -674,6 +683,10 @@
 </script>
 
 <svelte:window bind:innerWidth={viewportWidth} />
+<DownloadPrompt bind:this={downloadPrompt} onRequested={() => {
+  saveRequested = true;
+  statusOverride = "Download requested. Check your Downloads folder.";
+}} />
 
 {#snippet replayButton()}
   <button type="button" class="tour-trigger" data-tour-control bind:this={tourTrigger} on:click={toggleWorkshopTour}>
@@ -683,7 +696,13 @@
 
 {#snippet partDownloadAction()}
   {#if modelDownload}
-    <a class="export-action" href={modelDownload.url} download={modelDownload.fileName} on:click={() => recordDownload(modelDownload.pageKey)}>{tapToSave ? "Tap to save" : "Save"} {activeProject.exportType === "dxf" ? "DXF" : "STL"}</a>
+    <a class="export-action" href={modelDownload.url} download={modelDownload.fileName} on:click={() => downloadPrompt.requestSave(modelDownload)}>
+      {#if tapToSave && saveRequested}
+        Save again
+      {:else}
+        {tapToSave ? "Tap to save" : "Save"} {activeProject.exportType === "dxf" ? "DXF" : "STL"}
+      {/if}
+    </a>
   {:else}
     <button type="button" class="export-action" disabled={!canDownload} on:click={handleDownload}>{isExporting ? "Preparing…" : activeProject.downloadLabel || "Download STL"}</button>
   {/if}

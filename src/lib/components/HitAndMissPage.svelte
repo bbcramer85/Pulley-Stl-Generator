@@ -1,8 +1,12 @@
 <script>
-  import { recordDownload } from "../site-counts.js";
+  import DownloadPrompt from "./DownloadPrompt.svelte";
   import { track } from "../workshop.js";
   import { supplySearch } from "../affiliates.js";
   export let initialView = "";
+  let downloadPrompt;
+  function requestSave(event) {
+    downloadPrompt.requestSave({ fileName: event.currentTarget.pathname.split("/").pop(), pageKey: "hit-and-miss" });
+  }
   const supplies = [
     ["M3 hardware", "M3 screws and washers kit"],
     ["PLA filament", "PLA basic 1.75 mm filament"],
@@ -10,6 +14,7 @@
   ];
 </script>
 
+<DownloadPrompt bind:this={downloadPrompt} />
 <main class="engine-shell">
   <section class="preview-panel engine-panel" aria-labelledby="engine-title">
     <header class="engine-heading">
@@ -18,10 +23,10 @@
         <p>31 printed parts · Hand-turned display engine</p>
       </div>
       <div class="downloads">
-        <a class="primary-action save-file" href="./hit-and-miss/engine-print-files.zip" download on:click={() => recordDownload("hit-and-miss")}>
+        <a class="primary-action save-file" href="./hit-and-miss/engine-print-files.zip" download on:click={requestSave}>
           Download all parts + instructions (ZIP)
         </a>
-        <a class="secondary-action save-file" href="./hit-and-miss/assembly-guide.pdf" download on:click={() => recordDownload("hit-and-miss")}>
+        <a class="secondary-action save-file" href="./hit-and-miss/assembly-guide.pdf" download on:click={requestSave}>
           Assembly instructions (PDF)
         </a>
       </div>
