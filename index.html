@@ -4,8 +4,88 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <title>Crankin' Cramer's | Engine workshop</title>
+    <!-- Keep the first paint independent of the 3D bundle and external images. -->
+    <style>
+      #workshop-loader:not([hidden]) {
+        position: fixed; inset: 0; z-index: 1000;
+        display: grid; place-content: center; justify-items: center;
+        color: #fffcf3; text-align: center;
+        background: radial-gradient(ellipse at center, #23483f, #142e2a 75%);
+      }
+      #workshop-loader:not([hidden]) + #app .initial-guide { display: none; }
+      #workshop-loader::before {
+        content: ""; position: absolute; inset: 0; z-index: -1;
+        background: linear-gradient(#bde1cc0c 1px, transparent 1px) center / 28px 28px,
+                    linear-gradient(90deg, #bde1cc0c 1px, transparent 1px) center / 28px 28px;
+        mask-image: radial-gradient(ellipse at center, black, transparent 80%);
+      }
+      #workshop-loader svg { width: min(48vw, 40vh, 210px); height: auto; margin-bottom: 18px; }
+      #workshop-loader strong { font: bold clamp(24px, 8.4vw, 42px)/1.15 Georgia, serif; }
+      #workshop-loader span {
+        display: flex; align-items: center; gap: 12px; margin-top: 14px;
+        font: 600 clamp(10px, 2.9vw, 12px)/1.5 system-ui, sans-serif;
+        color: #ebc186; letter-spacing: .18em; text-transform: uppercase;
+      }
+      #workshop-loader span::before, #workshop-loader span::after {
+        content: ""; width: 2.6em; height: 1px; background: #c99d62;
+      }
+      #workshop-loader button {
+        position: absolute; bottom: 6%; justify-self: center; cursor: pointer;
+        font: 16px system-ui, sans-serif; background: transparent; color: white;
+        padding: 10px 18px; border: 1px solid #ffffff80; border-radius: 6px;
+      }
+      @media (max-height: 420px) {
+        #workshop-loader svg { width: 32vh; margin-bottom: 8px; }
+        #workshop-loader strong { font-size: 26px; }
+        #workshop-loader span { margin-top: 8px; }
+        #workshop-loader button { bottom: 2%; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #loader-wheel { transform-origin: center; animation: crank 3s linear infinite; }
+        @keyframes crank { to { transform: rotate(360deg); } }
+      }
+    </style>
   </head>
   <body>
+    <div id="workshop-loader" hidden>
+      <svg viewBox="0 0 200 200" fill="none" aria-hidden="true">
+        <defs>
+          <path id="loader-spoke" d="M92 88 Q70 58 95 27 L112 27 Q82 56 105 88Z"/>
+          <linearGradient id="brass" x2="0.35" y2="1">
+            <stop stop-color="#ffe1a6"/><stop offset="1" stop-color="#ba884a"/>
+          </linearGradient>
+        </defs>
+        <circle cx="100" cy="100" r="91" stroke="#b6d4c6" stroke-width="4" stroke-dasharray="1 9" pathLength="600" opacity=".55"/>
+        <path d="M100 0v13m0 174v13M0 100h13m174 0h13" stroke="#ebc186" stroke-width="2"/>
+        <g id="loader-wheel" fill="#8fc5ad">
+          <use href="#loader-spoke"/><use href="#loader-spoke" transform="rotate(60 100 100)"/>
+          <use href="#loader-spoke" transform="rotate(120 100 100)"/><use href="#loader-spoke" transform="rotate(180 100 100)"/>
+          <use href="#loader-spoke" transform="rotate(240 100 100)"/><use href="#loader-spoke" transform="rotate(300 100 100)"/>
+          <circle cx="100" cy="100" r="76" fill="none" stroke="#8fc5ad" stroke-width="12"/>
+          <circle cx="100" cy="100" r="19" stroke="#24493f" stroke-width="2"/>
+          <circle cx="100" cy="100" r="9" fill="#16342d"/>
+          <circle cx="96" cy="32" r="7" fill="#f3ca86" stroke="#16342d" stroke-width="3"/>
+        </g>
+        <circle cx="100" cy="100" r="82" stroke="url(#brass)" stroke-width="4"/>
+        <circle cx="100" cy="100" r="12" stroke="url(#brass)" stroke-width="3"/>
+      </svg>
+      <strong>Crankin’ Cramer’s</strong>
+      <span role="status">Loading workshop</span>
+      <button type="button" hidden>Read the guide</button>
+      <script>
+        // Activate before the guide is parsed. With scripts disabled the guide stays visible.
+        {
+          const loader = document.getElementById("workshop-loader");
+          loader.hidden = false;
+          setTimeout(() => {
+            if (!loader.isConnected || !document.querySelector(".initial-guide")) return;
+            const guide = loader.querySelector("button");
+            guide.hidden = false;
+            guide.onclick = () => { loader.hidden = true; };
+          }, 10000);
+        }
+      </script>
+    </div>
     <div id="app"></div>
 
     <script src="/legacy/config.js"></script>
