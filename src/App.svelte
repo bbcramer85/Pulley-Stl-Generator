@@ -50,6 +50,10 @@
   let expandButton;
   let guideOpen = false;
   let guideButton;
+  let headerHeight = 0;
+  let workbarHeight = 0;
+  let toolbarHeight = 0;
+  let productHeight = 0;
   const productAnchors = {};
   let hoveredProduct = null;
 
@@ -759,12 +763,12 @@
 {/snippet}
 
 <div class="workspace workshop with-workbar">
-  <header class="workshop-header">
+  <header class="workshop-header" bind:offsetHeight={headerHeight}>
     <CreatorCard />
     {#if phoneLayout}{@render replayButton()}{/if}
   </header>
 
-  <div class="workbar" class:show-start-cue={startCue && !phoneLayout}>
+  <div class="workbar" bind:offsetHeight={workbarHeight} class:show-start-cue={startCue && !phoneLayout}>
     {#if designing && !phoneLayout}
       {@render partSelection()}
     {:else if calculating}
@@ -816,9 +820,10 @@
         {@render partDownloadAction()}
       </ControlPanel>
 
-      <section class="preview-panel" aria-label={phoneLayout ? previewTitle : undefined}>
+      <section class="preview-panel" aria-label={phoneLayout ? previewTitle : undefined}
+        style:--preview-controls={`${headerHeight + workbarHeight + toolbarHeight + (previewLinks.length ? productHeight + 8 : 0)}px`}>
         {#snippet previewContent()}
-          <div class="model-toolbar" class:show-start-cue={startCue && phoneLayout}>
+          <div class="model-toolbar" bind:offsetHeight={toolbarHeight} class:show-start-cue={startCue && phoneLayout}>
             <div class="preview-tools">
               <Catalog projects={projectConfigs} active={projectKey} select={handleProjectChange} />
               {#if !tourActive}
@@ -867,18 +872,6 @@
                   {activeParams.part === "cutaway" ? "Show assembled" : "See inside"}
                 </button>
               </div>
-              <p class="export-contents">
-                {#if activeParams.part === "cutaway"}
-                  The STL includes the full body, both catches, all four corner guides and the lid.
-                {:else}
-                  STL includes {activeParams.part === "body" ? "the case body" : activeParams.part === "lid" ? "the lid" : "the full body and lid"}. Hardware is preview only.
-                {/if}
-              </p>
-            {/if}
-            {#if activeProject.exportType === "dxf"}
-              <p class="drawing-touch-hint">Pinch to zoom. Drag to pan. Double-tap to reset.</p>
-            {:else if phoneLayout}
-              <p class="drawing-touch-hint">Pinch to zoom. Drag to rotate. Double-tap to reset.</p>
             {/if}
             {#if projectKey === "headGasket"}
               <div class="gasket-edit-guide">
@@ -897,7 +890,7 @@
           {:else}
             <div class="preview-stage" class:shoppable={previewLinks.length > 0}>
               {#if previewLinks.length}
-                <div class="model-products">
+                <div class="model-products" bind:offsetHeight={productHeight}>
                   <strong>Click to purchase</strong>
                   {#each previewLinks as link (link.href)}
                     <a bind:this={productAnchors[link.product]} class:pointed={hoveredProduct === link.product}

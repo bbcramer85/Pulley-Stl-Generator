@@ -147,7 +147,14 @@ export function instructions(key, mobile) {
 
 export function questions(key) {
   const items = [pages[key].faq];
+  if (key === "miadyDryCellBattery") {
+    items.push(["What does the STL include?", "Assembled case, Cutaway and Print layout export the full body with both catches, all four corner guides and the lid. Choose Body or Snap terminal lid to export just that part. Hardware is shown for reference."]);
+  }
+  if (key === "hit-and-miss") items.push(["How do I move the model?", "Drag to orbit. Scroll or pinch to zoom."]);
   if (projectLinks[key]) {
+    items.push(["How do I move the preview on my phone?", key.endsWith("Gasket")
+      ? "Pinch to zoom. Drag to pan. Double-tap to reset."
+      : "Pinch to zoom. Drag to rotate. Double-tap to reset."]);
     items.push(["Can I use metric measurements?", "Yes. Choose Inch or Metric in Part settings. Changing units keeps the same physical dimensions."]);
     items.push(key.endsWith("Gasket")
       ? ["How do I check the DXF scale?", "Open the drawing in CAD using the selected units. Verify a known diameter and print at actual size if making a paper template."]

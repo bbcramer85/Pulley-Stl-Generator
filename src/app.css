@@ -2831,7 +2831,6 @@ label.field-label { pointer-events: auto; }
 .workshop .drive-reading { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: .85rem; }
 .drive-reading strong { color: var(--teal-dark); font-size: 1.3rem; font-variant-numeric: tabular-nums; }
 .workshop .rpm-stage { border-style: solid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.drawing-touch-hint { display: none; }
 #previewCanvas.drawing-preview { touch-action: none; user-select: none; }
 .preview-offscreen svg * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
@@ -2853,14 +2852,11 @@ label.field-label { pointer-events: auto; }
     order: -1;
     display: block;
   }
-  .workshop .stacked-designer #previewCanvas {
-    height: clamp(230px, min(92vw, 52dvh), 530px);
+  .workshop .stacked-designer :is(#previewCanvas, .tour-preview) {
+    /* Leave room for panel padding, borders and the phone's bottom safe area. */
+    height: clamp(200px, min(100vw, 100dvh - var(--preview-controls) - 18px - env(safe-area-inset-bottom)), 530px);
   }
   .workshop .stacked-designer .control-panel { overflow: visible; }
-  .drawing-touch-hint {
-    display: block; flex-basis: 100%; margin: 0;
-    color: var(--muted); font-size: .76rem;
-  }
   .workshop .drive-reading strong { font-size: 1.05rem; }
   .workshop .calculator-shell { display: block; overflow: auto; }
   .workshop .calculator-panel { display: block; overflow: visible; }
@@ -2897,8 +2893,7 @@ label.field-label { pointer-events: auto; }
   .model-toolbar .preview-tools button { font-size: .73rem; }
 }
 .model-toolbar .model-views { order: 2; }
-.model-toolbar :is(.battery-view-picker, .drawing-touch-hint, .gasket-edit-guide, .export-contents) { order: 3; }
-.export-contents { flex: 1 0 100%; font-size: .77rem; color: var(--muted); margin: 0; }
+.model-toolbar :is(.battery-view-picker, .gasket-edit-guide) { order: 3; }
 .preview-stage { display: contents; }
 .preview-stage.shoppable {
   display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0;
@@ -2941,7 +2936,6 @@ label.field-label { pointer-events: auto; }
   .tour-preview img.small-pulley { transform: scale(.78); }
 }
 @media (max-width: 900px) {
-  .stacked-designer .tour-preview { height: clamp(230px,min(92vw,52dvh),530px); }
   .workshop .app-shell:has(.metrics details[open]) .preview-panel { overflow-y: auto; }
 }
 @media (max-width: 620px) {
@@ -2950,7 +2944,6 @@ label.field-label { pointer-events: auto; }
   .workshop-header .tour-trigger { font-size: .76rem; font-weight: 650; color: white; min-height: 36px; padding: 0 4px; }
   .workbar .task-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .model-toolbar .preview-tools { flex: 1 0 100%; justify-content: space-between; gap: 8px; }
-  .model-toolbar .drawing-touch-hint { font-size: .71rem; }
   .model-toolbar .tool-picker { min-width: 0; }
   .model-toolbar .tool-picker select { max-width: 100%; min-width: 0; }
 }
