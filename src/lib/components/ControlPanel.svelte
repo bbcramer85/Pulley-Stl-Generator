@@ -1,4 +1,6 @@
 <script>
+  import { defaultBelt } from "../flat-belt.js";
+  import { sharePath } from "../share.js";
   import { fineSteps, track } from "../workshop.js";
   import AffiliateCards from "./AffiliateCards.svelte";
   import ControlField from "./ControlField.svelte";
@@ -148,6 +150,11 @@
             {/if}
             {@render settingsHeading()}
           {/if}
+          {#if projectKey === "flatBeltPulley" && params.diameter > 0 && !tourActive}
+            <a class="belt-link" href={sharePath("flatBelt", { ...defaultBelt, driver: params.diameter, unit })}>
+              Calculate belt length with this driver →
+            </a>
+          {/if}
           {@render unitControls()}
         {/if}
       {/each}
@@ -193,6 +200,8 @@
 </aside>
 
 <style>
+  .belt-link { display:block; font-size:.87rem; padding-block:10px; font-weight:650; color:var(--teal-dark); }
+  .belt-link:hover { text-decoration:underline; }
   .label-preview-toggle {
     padding-block: 10px;
     border-top: 1px solid var(--line);

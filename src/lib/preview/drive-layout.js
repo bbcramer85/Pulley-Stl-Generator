@@ -1,3 +1,5 @@
+import { beltGeometry } from "../flat-belt.js";
+
 const clamp = (n, low, high) => Math.min(high, Math.max(n, low));
 const diameter = value => Number.isFinite(value) && value > 0 ? value : 0;
 
@@ -35,9 +37,7 @@ export function platformPlan(stages, tractor = false, wheelDiaIn = 24) {
     const run = horizontal(centers, drop);
     x += run;
     // Exact tangent lengths plus wrap arcs at the entered running diameters.
-    const delta = (stage.twisted ? a+b : a-b)/2;
-    const length = gear || !a || !b ? null : 2*Math.sqrt(centers**2-delta**2)
-      + Math.PI*nominal + 2*delta*Math.asin(delta/centers);
+    const length = gear || !a || !b ? null : beltGeometry(a, b, centers, stage.twisted).length;
     return { id:stage.id, gear, centers, offset, x, run, drop, span, min, length,
       adjusted: !gear && (centers !== requested || (stage.offset != null && offset !== stage.offset)) };
   });
@@ -100,7 +100,8 @@ export function beltPath({ x, end, r, s, twisted }) {
   }
   wrap(x, r, angle, 2 * Math.PI - angle);
   const start = (twisted ? Math.PI : 0) - angle;
-  wrap(end, s, start, (twisted ? 2 * Math.PI : 0) - start);
+  // Both layouts wrap around the outside of the driven pulley through angle zero.
+  wrap(end, s, start, -start);
   points.push(points[0]);
   return points;
 }

@@ -13,6 +13,7 @@
   import CreatorCard from "./lib/components/CreatorCard.svelte";
   import { recordVisit, setBatteryChoice } from "./lib/site-counts.js";
   import DownloadPrompt from "./lib/components/DownloadPrompt.svelte";
+  import FlatBeltCalculator from "./lib/components/FlatBeltCalculator.svelte";
   import SpeedCalculatorPage from "./lib/components/SpeedCalculatorPage.svelte";
   import SiteTotals from "./lib/components/SiteTotals.svelte";
   import HitAndMissPage from "./lib/components/HitAndMissPage.svelte";
@@ -248,7 +249,9 @@
     formatDimension,
   };
   $: designing = Boolean(projectKeysByCategory[workspace]);
-  $: calculating = workspace === "speed" || workspace === "tractor";
+  $: calculating = ["speed", "tractor", "flatBelt"].includes(workspace);
+  let beltOpened = false;
+  $: if (workspace === "flatBelt") beltOpened = true;
   let speedOpened = false;
   let tractorOpened = false;
   $: if (workspace === "speed") speedOpened = true;
@@ -621,7 +624,7 @@
     }
     engineEntry = "";
     workspace = nextWorkspace;
-    if (!tourActive && ["speed", "tractor"].includes(workspace)) activeDrive = workspace;
+    if (!tourActive && ["speed", "tractor", "flatBelt"].includes(workspace)) activeDrive = workspace;
     if (alignProjectToWorkspace(nextWorkspace) || (projectKeysByCategory[workspace] && !mesh)) {
       applyDefaultPreviewView(projectKey);
       rebuild(paramsByProject[projectKey], { projectKey });
@@ -651,7 +654,7 @@
     else changeProject(tourOrigin.base);
     workspace = destination.workspace;
     if (navigating) return;
-    if (["speed", "tractor"].includes(workspace)) activeDrive = workspace;
+    if (["speed", "tractor", "flatBelt"].includes(workspace)) activeDrive = workspace;
     applyDefaultPreviewView(projectKey);
     rebuild(paramsByProject[projectKey], { projectKey });
     writeLocation();
@@ -832,6 +835,7 @@
     {:else if calculating}
       <label class="tool-picker">Calculate a drive
         <select value={workspace} on:change={(event) => setWorkspace(event.currentTarget.value)}>
+          <option value="flatBelt">Flat belt length</option>
           <option value="speed">Ice cream mixer</option>
           <option value="tractor">Tractor drive</option>
         </select>
@@ -997,6 +1001,10 @@
       </section>
     </div>
   {/if}
+
+  <div class="calculator-shell" hidden={workspace !== "flatBelt"}>
+    {#if beltOpened}<FlatBeltCalculator active={workspace === "flatBelt"} shared={linkedDrive.flatBelt} />{/if}
+  </div>
 
   <div class="calculator-shell" hidden={workspace !== "speed"}>
     {#if speedOpened}<SpeedCalculatorPage mode="speed" shared={linkedDrive.speed} {phoneLayout} active={workspace === "speed" && !tourActive}

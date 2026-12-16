@@ -74,7 +74,7 @@ const steps = {
   ],
 };
 
-export const toolLinks = { speed: "rpm-calculator", tractor: "tractor", "hit-and-miss": "hit-and-miss-engine" };
+export const toolLinks = { flatBelt: "flat-belt-calculator", speed: "rpm-calculator", tractor: "tractor", "hit-and-miss": "hit-and-miss-engine" };
 export const routes = { ...projectLinks, ...toolLinks };
 export function pageKeyFromSlug(slug) {
   if (slug === "hit-and-miss") return "hit-and-miss";
@@ -119,6 +119,8 @@ export const pages = {
     "Can I use a rectangular opening?", "Yes. Set the width and height independently, then adjust the corner radius and margins."),
   dripOilerGasket: page("Drip Oiler Gasket", "Enter the inside and outside diameters to make a ring gasket drawing for a drip oiler.",
     "How wide is the ring?", "Subtract the inside diameter from the outside diameter and divide by two. Both measurements must use the same units."),
+  flatBelt: page("Flat Belt Length Calculator", "Find the finished belt length or shaft spacing for two pulleys in an open or crossed drive.",
+    "What length should I cut?", "The finished length is the path around both pulleys. Add only the extra material your joint requires. Check your belt supplier’s instructions for stretch, tension and splice requirements."),
   speed: page("Ice Cream Mixer Drive", "Calculate mixer RPM across pulley and gear stages and size a pulley for a target speed.",
     "Can I print the calculated pulley?", "Open Size and design pulleys. Choose a belt stage and pulley style, then select Design driver pulley or Design driven pulley for a supported diameter."),
   tractor: page("Tractor Drive", "Estimate tractor ground speed from engine RPM, pulley and gear stages, and wheel diameter.",
@@ -136,6 +138,11 @@ export function instructions(key, mobile) {
     ["Choose a project", "Select a part from Catalog or open a drive calculator."],
     ["Customize it", "Set the measurements and review the preview. Open How to use for project-specific help."],
     ["Keep the design", "Copy the link to reopen your settings or download the STL or DXF for your part."],
+  ];
+  if (key === "flatBelt") return [
+    ["Measure the pulleys", "Use the running diameter at the belt centerline on each pulley. Outside diameters give an estimate for thin belts."],
+    ["Choose the layout", "Open belts turn both pulleys the same way. Crossed belts reverse the driven pulley."],
+    ["Find the missing dimension", "Enter shaft center distance for belt length, or choose Center distance and enter a finished loop length. Splice allowance only affects cut length."],
   ];
   if (key === "speed") return [...driveSteps, ["Check mixer speed", "Compare the result with your target RPM range. Open Size and design pulleys to solve for a diameter."]];
   if (key === "tractor") return [...driveSteps, ["Check ground speed", "Set the wheel diameter and units, then read the estimated speed in mph."]];
@@ -178,7 +185,7 @@ export function questions(key) {
       ? ["How do I check the DXF scale?", "Open the drawing in CAD using the selected units. Verify a known diameter and print at actual size if making a paper template."]
       : ["What units should I use in my slicer?", "Import the STL in millimeters, even if you designed in inches. Check a known dimension before printing."]);
   }
-  if (!["speed", "tractor"].includes(key)) items.push(["Where is my download?", "Check Downloads in your browser or Files app. If Facebook doesn’t save the file, open the design in Chrome or Safari and try again."]);
+  if (!["speed", "tractor", "flatBelt"].includes(key)) items.push(["Where is my download?", "Check Downloads in your browser or Files app. If Facebook doesn’t save the file, open the design in Chrome or Safari and try again."]);
   if (key !== "hit-and-miss") items.push(["How do I keep my settings in another browser?", "Use Copy link and paste the link into the other browser. Anyone with the link can see the settings." + (key === "miadyDryCellBattery" ? " Uploaded artwork stays on your device. Select it again in the new browser." : "")]);
   return items;
 }
