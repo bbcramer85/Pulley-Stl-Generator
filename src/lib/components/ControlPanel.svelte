@@ -92,7 +92,7 @@
 
     {#key projectKey}
       {#each groups as group, index}
-        <details class="setting-group" open={index === 0 || group.fields.some(field => field.key === fieldIssue?.key)}>
+        <details class="setting-group" open={index === 0 || group.open === true || group.fields.some(field => field.key === fieldIssue?.key)}>
           <summary>{group.title}</summary>
           <div class="setting-fields">
             {#each group.fields as field}
@@ -177,6 +177,9 @@
           {/each}
         </ul>
       </section>
+    {:else if projectKey === "flywheel"}
+      <h2 class="supplies-title">Printing your display</h2>
+      <p class="status">{params.deskBase ? "Choose Both for two separate STL files or download either part alone. Print the wheel on its back and the stand flat with the slot facing up." : "Print flat with the lettering facing up."} For a two-tone finish, change filament above the rim. Preview colors aren’t stored in STL files.</p>
     {:else}
       <h2 class="supplies-title">Supplies for {project.label}</h2>
       <AffiliateCards {params} {engine} {projectKey} exportType={project.exportType || "stl"} />

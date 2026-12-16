@@ -1,3 +1,4 @@
+import { flywheel } from "./flywheel.js";
 import { legacy } from "./legacy.js";
 import { miadyDryCellBattery } from "./dry-cell-battery.js";
 import { generatorPageKeys } from "./counter-pages.js";
@@ -11,6 +12,7 @@ export const projectKeysByCategory = {
     "sprocket",
     "straightCutGear",
     "bevelGear",
+    "flywheel",
     "shaftSpacer",
     "lineshaftHanger",
     "speedReductionBracket",
@@ -37,6 +39,7 @@ export function createProjectConfigs() {
   const squareIgnitorControlGroups = ignitorControlGroupsForStyle(engine.ignitorGasketControlGroups, "square");
 
   return {
+    flywheel,
     miadyDryCellBattery,
     flatBeltPulley: {
       label: "Flat Belt Pulley",

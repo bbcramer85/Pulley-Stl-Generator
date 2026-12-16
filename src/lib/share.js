@@ -3,11 +3,11 @@ import { maxSpacing, maxOffset } from "./preview/drive-layout.js";
 import { labelDesigns } from "./wrap-label-layout.js";
 
 // A link always starts from factory defaults, never the recipient's saved design.
-// Only numbers, preset IDs and toggles are included. Never include a file or scan.
+// Only dimensions, lettering, preset IDs and toggles are included. Never include a file or scan.
 export function sharePath(key, state) {
   const path = "/" + routes[key];
   if (!state) return path;
-  const encoded = btoa(JSON.stringify([1, key, state])).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const encoded = btoa(JSON.stringify([1, key, state]).replace(/[^\x00-\x7f]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   return path + "?design=" + encoded;
 }
 
@@ -47,7 +47,9 @@ export function restoreDesign(key, project, state) {
     } else if (name === "spokeStyle") {
       if (!["curved", "straight"].includes(value)) return null;
     } else if (!field) return null;
-    else if (field.type === "select") {
+    else if (field.type === "text") {
+      if (typeof value !== "string" || value.length > field.maxLength || /[\r\n]/.test(value)) return null;
+    } else if (field.type === "select") {
       if (typeof value !== "string" || !field.options.includes(value)) return null;
     } else if (field.type === "toggle") {
       if (typeof value !== "boolean") return null;

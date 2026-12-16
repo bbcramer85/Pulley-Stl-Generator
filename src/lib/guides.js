@@ -4,6 +4,7 @@ export const projectLinks = {
   sprocket: "sprocket",
   straightCutGear: "straight-cut-gear",
   bevelGear: "bevel-gear",
+  flywheel: "flywheel",
   shaftSpacer: "shaft-spacer",
   lineshaftHanger: "lineshaft-hanger",
   speedReductionBracket: "speed-reduction-bracket",
@@ -38,6 +39,10 @@ const steps = {
   bevelGear: [
     ["Define the pair", "Set Tooth count for this gear and Mating teeth for the other gear. Match the pitch and pressure angle."],
     ["Check the profile", "Set the shaft diameter and face width. Rotate the model to inspect the teeth and hub."],
+  ],
+  flywheel: [
+    ["Personalize the rim", "Enter a name and a dedication or leave either line blank. Choose a font and adjust rim width, rim depth and spoke width."],
+    ["Make a desk display", "Enable the base for a matching slotted stand. The slot follows the rim depth. Print the wheel lettering up and the stand slot up, then slide the rim into the slot."],
   ],
   shaftSpacer: [
     ["Measure the gap", "Set Length to the gap you need to fill. Enter the bore and outer diameter."],
@@ -96,6 +101,8 @@ export const pages = {
     "Which settings must match the other gear?", "Use the same diametral pitch and pressure angle. The two tooth counts can differ to change the speed ratio."),
   bevelGear: page("Bevel Gear", "Model a bevel gear using the tooth counts of both gears and the dimensions of your shaft.",
     "Does the STL include the pair?", "The file contains the displayed gear. Swap the two tooth counts and set the second shaft diameter to design the mating gear."),
+  flywheel: page("Personalized Flywheel", "Design a decorative flywheel with raised lettering, curved or straight spokes and an optional desk stand. Download a printable STL.",
+    "How do I get contrasting letters?", "The preview suggests a brass finish. STL files contain geometry only. Change filament above the rim or paint the raised details after printing. This model is for display only."),
   shaftSpacer: page("Shaft Spacer", "Create a ring or open spacer using your shaft diameter, outside diameter and gap length.",
     "What is the bore?", "The bore is the inside diameter of the spacer. Measure the shaft and allow for your printer’s fit tolerance."),
   lineshaftHanger: page("Lineshaft Hanger", "Lay out a lineshaft hanger with a custom bushing housing, shaft height and mounting feet.",
@@ -137,6 +144,7 @@ export function instructions(key, mobile) {
     ["Inspect the parts", "Use the cutaway to see inside and the exploded view to see where each part fits."],
     ["Get the files", "Choose Download all parts + instructions for the ZIP or Assembly instructions for the PDF."],
   ];
+  if (key === "flywheel") return [...steps[key], ["Save the parts", "Choose Both and download the ZIP for separate wheel and stand STL files. Choose Wheel STL or Stand STL to save just one."]];
   const format = key === "miadyDryCellBattery" ? "ZIP" : key.endsWith("Gasket") ? "DXF" : "STL";
   const save = mobile === true ? `Tap Download ${format}, then Save ${format}.`
     : `Click Download ${format}.` + (mobile === false ? "" : ` On a phone, tap Save ${format} when ready.`);

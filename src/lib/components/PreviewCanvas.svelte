@@ -41,7 +41,7 @@
   $: if (mesh !== webglRenderer?.mesh) clearProductTarget();
   $: canShowWrap = Boolean(mesh?.derived?.miady && ["cutaway", "breakdown", "assembly", "body"].includes(mesh.derived.part));
   $: updateWrap(canShowWrap ? labelSpec : null, wrapSelection);
-  $: showMeshOutline = !["lineshaftHanger", "speedReductionBracket"].includes(projectKey);
+  $: showMeshOutline = !["flywheel", "lineshaftHanger", "speedReductionBracket"].includes(projectKey);
   $: if (!dragging && view !== lastParentView) {
     localView = view;
     lastParentView = view;

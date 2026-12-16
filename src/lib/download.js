@@ -51,6 +51,20 @@ export async function prepareModelDownload({ engine, project, params, mesh, unit
     return { blob, fileName };
   }
 
+  if (mesh.standTriangles) {
+    const stem = project.filePrefix + "-" + cleanDimension + unit;
+    const part = (name, triangles) => [stem + "-" + name + ".stl",
+      new Uint8Array(meshToBinaryStl(triangles, name === "wheel" ? project.stlName : "flywheel_stand", 25.4))];
+    if (params.files === "Both (ZIP)") {
+      const { zipSync } = await import("three/addons/libs/fflate.module.js");
+      const files = Object.fromEntries([part("wheel", mesh.exportTriangles), part("stand", mesh.standTriangles)]);
+      return { fileName: stem + ".zip", blob: new Blob([zipSync(files, { level: 3 })], { type: "application/zip" }) };
+    }
+    if (params.files === "Stand STL") {
+      const [fileName, bytes] = part("stand", mesh.standTriangles);
+      return { fileName, blob: new Blob([bytes], { type: "model/stl" }) };
+    }
+  }
   const suffix = mesh.fileSuffix ? `-${mesh.fileSuffix}` : "";
   const dimension = project.fileDimensionKey.endsWith("ToothCount")
     ? String(fileDimensionValue) + "-teeth"

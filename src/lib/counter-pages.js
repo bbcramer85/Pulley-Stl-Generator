@@ -4,6 +4,7 @@ export const generatorPageKeys = Object.freeze([
   "sprocket",
   "straightCutGear",
   "bevelGear",
+  "flywheel",
   "shaftSpacer",
   "lineshaftHanger",
   "speedReductionBracket",

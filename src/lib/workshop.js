@@ -31,7 +31,8 @@ export function restorePart(key, project) {
     if (typeof value === "string") {
       const style = name === "spokeStyle" && ["straight", "curved"].includes(value);
       const part = name === "part" && Object.hasOwn(project.previewParts ?? {}, value);
-      if (!style && !part && !field?.options?.includes(value)) continue;
+      const text = field?.type === "text" && value.length <= field.maxLength;
+      if (!text && !style && !part && !field?.options?.includes(value)) continue;
     }
     params[name] = value;
   }

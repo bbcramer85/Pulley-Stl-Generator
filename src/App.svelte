@@ -151,6 +151,7 @@
   }
 
   const projectPreviewViews = {
+    flywheel: { rotX: -1.32, rotZ: -0.25, zoom: 1 },
     speedReductionBracket: {
       rotX: 0,
       rotZ: 0,
@@ -181,6 +182,8 @@
   let downloadPrompt;
   let saveRequested = false;
   let rebuildVersion = 0;
+  let letteringTimer;
+  let letteringPending = false;
   $: includeWrap = projectKey === batteryKey && wrapSettings.design !== "none";
   $: wrapSelection = includeWrap && wrapSettings.showLabel ? wrapSettings : null;
   const catalogTour = [
@@ -212,7 +215,8 @@
 
   $: tourActive = tourStep >= 0;
   $: activeProject = projectConfigs[projectKey];
-  $: downloadFormat = includeWrap ? "ZIP" : activeProject.exportType === "dxf" ? "DXF" : "STL";
+  $: flywheelKit = projectKey === "flywheel" && activeParams.deskBase && activeParams.files === "Both (ZIP)";
+  $: downloadFormat = includeWrap || flywheelKit ? "ZIP" : activeProject.exportType === "dxf" ? "DXF" : "STL";
   $: phoneLayout = viewportWidth <= 620;
   $: tapToSave = viewportWidth <= 900 || matchMedia("(pointer: coarse)").matches;
   $: previewTitle = activeProject.exportType === "dxf" ? "Drawing preview" : "Model preview";
@@ -233,7 +237,7 @@
     return rows;
   }
   $: blockingWarnings = warnings.filter(isBlockingWarning);
-  $: canDownload = Boolean(mesh) && blockingWarnings.length === 0 && !isExporting;
+  $: canDownload = Boolean(mesh) && !letteringPending && blockingWarnings.length === 0 && !isExporting;
   $: statusVariant =
     statusOverrideVariant || (blockingWarnings.length > 0 ? "warning" : warnings.length > 0 ? "recommendation" : "");
   $: statusText = statusOverride || (warnings.length > 0 ? warnings.join(" ") : "Ready to export.");
@@ -284,6 +288,8 @@
     const key = options.projectKey || projectKey;
     const project = projectConfigs[key];
     if (!project) return;
+    clearTimeout(letteringTimer);
+    letteringPending = false;
     const version = ++rebuildVersion;
     clearPreparedFile();
     fieldIssue = null;
@@ -318,7 +324,7 @@
             : warnings.find(isBlockingWarning) };
         }
       }
-      if (outside || (key === batteryKey && warnings.some(isBlockingWarning))) {
+      if (outside || ((key === batteryKey || key === "flywheel") && warnings.some(isBlockingWarning))) {
         mesh = null;
         derived = null;
         return;
@@ -327,7 +333,7 @@
       if (generated instanceof Promise) {
         mesh = null;
         derived = null;
-        statusOverride = "Building the enclosure…";
+        statusOverride = key === "flywheel" ? "Building the flywheel…" : "Building the enclosure…";
         generated.then((result) => {
           if (version !== rebuildVersion) return;
           showReadyMesh(result);
@@ -356,6 +362,7 @@
       warnings = [
         project.exportType === "dxf"
           ? "Unable to generate this drawing. Try reducing hole, slot, or bore sizes."
+          : key === "flywheel" ? error.message
           : key === batteryKey
             ? "Unable to generate the battery enclosure. Try restoring the default dimensions."
             : "Unable to generate this geometry. Try reducing spoke curve, spoke width, or radius.",
@@ -429,6 +436,18 @@
     if (activeProject.previewParts && (fieldKey === "part" || (fieldKey === "switchPosition" && nextParams.part === "assembly"))) {
       applyDefaultPreviewView(projectKey);
     }
+    if (projectKey === "flywheel" && typing && typeof value === "string") {
+      clearTimeout(letteringTimer);
+      clearPreparedFile();
+      rebuildVersion++;
+      letteringPending = true;
+      statusOverride = "Updating lettering…";
+      letteringTimer = setTimeout(() => {
+        rebuild(nextParams, { fieldKey });
+        remember();
+      }, 180);
+      return;
+    }
     rebuild(nextParams, { fieldKey });
     remember();
     fitDxfPreviewAfterLayout(activeProject);
@@ -496,7 +515,7 @@
       modelDownload = createDownload(blob, fileName, downloadPageKey);
       saveRequested = false;
       downloadPrompt.ready(modelDownload);
-      statusOverride = wrap ? "ZIP ready with your STL and printable label PDF." : exportResult
+      statusOverride = flywheelKit ? "ZIP ready with separate wheel and stand STL files." : wrap ? "ZIP ready with your STL and printable label PDF." : exportResult
         ? `One-piece STL ready to save. Joined ${exportResult.sourceComponentCount} shells into ${exportResult.unionedComponentCount} closed mesh.`
         : "File ready to save.";
     } catch (error) {

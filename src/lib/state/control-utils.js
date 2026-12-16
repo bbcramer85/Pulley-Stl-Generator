@@ -21,7 +21,7 @@ export function roundForUnit(value, field, unit, engine) {
 }
 
 export function formatControlValue(value, field, unit, engine) {
-  if (field.type === "toggle" || field.type === "select") return String(value);
+  if (field.type === "text" || field.type === "toggle" || field.type === "select") return String(value);
   if (integerFields.has(field.key)) return String(Math.round(value));
   if (field.unit === "deg") return String(Math.round(value));
   const factor = isLengthField(field) ? engine.unitOptions[unit].factorFromInch : 1;

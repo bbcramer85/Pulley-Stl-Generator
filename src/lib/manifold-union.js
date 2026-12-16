@@ -130,7 +130,7 @@ function splitTriangleComponents(triangles, scale) {
   return [...components.values()].sort((left, right) => right.length - left.length);
 }
 
-function analyzeMeshConnectivity(triangles, scale) {
+export function analyzeMeshConnectivity(triangles, scale) {
   const parent = triangles.map((_, index) => index);
   const edgeCounts = new Map();
 

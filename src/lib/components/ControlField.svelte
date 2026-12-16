@@ -72,6 +72,7 @@
 {:else}
 <label
   class="field"
+  class:lettering={field.type === "text"}
   class:field-select={field.type === "select"}
   class:field-inactive={!active}
   for={field.key}
@@ -82,7 +83,10 @@
     <span class="hint">{hint}</span>
   </span>
 
-  {#if field.type === "toggle"}
+  {#if field.type === "text"}
+    <input type="text" id={field.key} value={value} maxlength={field.maxLength} placeholder={field.placeholder}
+      disabled={!active} on:input={event => onFieldChange(field.key, event.currentTarget.value, true)} />
+  {:else if field.type === "toggle"}
     <span class="checkbox-wrap">
       <input id={field.key} name={field.key} type="checkbox" checked={Boolean(value)} disabled={!active} on:change={handleToggle} />
       <span>Enable</span>
@@ -125,6 +129,9 @@
 </div>
 
 <style>
+  .field.lettering { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+  .lettering .field-label { display: flex; justify-content: space-between; }
+  input[type="text"] { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 1rem; color: inherit; }
   .field-container { display: contents; }
   .invalid-field :global(.field), .invalid-field :global(.field-options) { padding: 6px; border-left: 3px solid #aa3f21; background: #fff5f0; }
   .field-error { margin: 0; color: #91341e; font-size: .8rem; }

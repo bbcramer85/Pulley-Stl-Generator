@@ -1,6 +1,7 @@
+import { solidTriangles, trianglesFromMillimeters } from "./solid-triangles.js";
 import { loadManifoldModule } from "./manifold-union.js";
 import { formatMillimeters } from "./state/control-utils.js";
-import { CatmullRomCurve3, Triangle, TubeGeometry, Vector3 } from "three";
+import { CatmullRomCurve3, TubeGeometry, Vector3 } from "three";
 
 const MM_PER_INCH = 25.4;
 const SEGMENTS = 144;
@@ -1150,34 +1151,4 @@ function routeSamples(route) {
   }
   const end = samples.at(-1);
   return [...samples, ...[3, 4, 5, 6, 7].map((length) => ({ ...end, z: end.z + length }))];
-}
-
-function solidTriangles(solid) {
-  const { vertProperties, triVerts, numProp } = solid.getMesh();
-  return trianglesFromMillimeters(vertProperties, triVerts, numProp);
-}
-
-function trianglesFromMillimeters(vertProperties, triVerts, numProp) {
-  if (!triVerts.length) throw new Error("The battery part has no solid geometry.");
-  const vertices = [];
-  for (let index = 0; index < vertProperties.length; index += numProp) {
-    vertices.push([
-      vertProperties[index] / MM_PER_INCH,
-      vertProperties[index + 1] / MM_PER_INCH,
-      vertProperties[index + 2] / MM_PER_INCH,
-    ]);
-  }
-  const triangles = [];
-  const start = new Vector3();
-  const middle = new Vector3();
-  const end = new Vector3();
-  const normal = new Vector3();
-  for (let index = 0; index < triVerts.length; index += 3) {
-    const a = vertices[triVerts[index]];
-    const b = vertices[triVerts[index + 1]];
-    const c = vertices[triVerts[index + 2]];
-    Triangle.getNormal(start.fromArray(a), middle.fromArray(b), end.fromArray(c), normal);
-    triangles.push({ a, b, c, normal: normal.toArray() });
-  }
-  return triangles;
 }
