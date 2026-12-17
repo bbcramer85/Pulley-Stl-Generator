@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pageMetadata, pages, routes } from "../src/lib/guides.js";
+import { origin, pageMetadata, pages, routes } from "../src/lib/guides.js";
+import { writeManuals } from "./manual-pages.js";
 
 const escape = value => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
@@ -16,7 +17,7 @@ export function guidePage(template, key) {
     <noscript>Enable JavaScript for the interactive workshop.</noscript>
     <h2>How to use</h2><ol>${steps.map(([name,text]) => `<li><strong>${escape(name)}</strong> ${escape(text)}</li>`).join("")}</ol>
     <h2>Frequently asked questions</h2>${faq.map(([q,a]) => `<details><summary>${escape(q)}</summary><p>${escape(a)}</p></details>`).join("")}
-    <nav aria-label="Workshop tools">${Object.entries(routes).map(([id, slug]) => `<a href="/${slug}">${escape(pages[id].title)}</a>`).join(" · ")}</nav>
+    <nav aria-label="Workshop tools"><a href="/manuals">Historical engine manuals</a> · ${Object.entries(routes).map(([id, slug]) => `<a href="/${slug}">${escape(pages[id].title)}</a>`).join(" · ")}</nav>
   </main>`;
   return template.replace(/<title>.*?<\/title>/, () => head).replace('<div id="app"></div>', () => '<div id="app">' + html + '</div>');
 }
@@ -31,7 +32,10 @@ export function guidePages() {
         const slug = routes[key] || "index";
         await writeFile(join(dir, slug + ".html"), guidePage(template, key));
       }));
-      const urls = Object.keys(pages).map(key => `<url><loc>${pageMetadata(key).url}</loc></url>`).join("\n");
+      const manualUrls = await writeManuals(dir);
+      const urls = [...Object.keys(pages).map(key => pageMetadata(key).url), ...manualUrls]
+        .map(url => `<url><loc>${escape(url)}</loc></url>`).join("\n");
+      await writeFile(join(dir, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
       await writeFile(join(dir, "sitemap.xml"), `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
     },
   };

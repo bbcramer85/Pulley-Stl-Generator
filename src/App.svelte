@@ -826,6 +826,12 @@
 <div class="workspace workshop with-workbar">
   <header class="workshop-header" bind:offsetHeight={headerHeight}>
     <CreatorCard />
+    <a class="manuals-link" href="/manuals" aria-label="Historical engine manuals">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+      </svg>
+      Manuals
+    </a>
     {#if phoneLayout}{@render replayButton()}{/if}
   </header>
 

@@ -1,0 +1,32 @@
+{
+  "title": "Webster Magneto Manual",
+  "maker": "Webster Electric Co.",
+  "category": "Ignition",
+  "models": ["M-1", "K-26", "L-26", "No. 1", "No. 2", "1-A", "2-C"],
+  "description": "Find spark timing instructions, weak-spark checks and illustrated parts lists for Webster magnetos and Tri-Polar Oscillators used on antique stationary engines.",
+  "cover": "Webster-Preview.png",
+  "alt": "Webster New Style magneto and igniter with labeled springs, electrodes and starting lever",
+  "files": [
+    {"name":"Webster-Restored.pdf", "label":"Webster magneto field guide", "pages":27},
+    {"name":"Webster-Drawings.pdf", "label":"Restored technical illustrations", "pages":12},
+    {"name":"Webster-Facsimile.pdf", "label":"Historical pages and factory sheet", "pages":8}
+  ],
+  "viewer": "Webster.html",
+  "viewerLabel": "Explore the New Style parts diagram",
+  "intro": "Start with the type stamped on your magneto. The Hercules Model S manual separates the old and new styles, and the Webster factory sheet covers the M-1, K-26 and L-26. The same letter can identify different parts in different figures.",
+  "sections": [
+    {"id":"spark-timing", "page":2, "title":"Spark timing on the Hercules Model S", "text":"Figures 13–15 show the timing linkage, the contact adjustment and the SPARK mark on the flywheel. Compare the mark with the top of the cam rod in Figure 15."},
+    {"id":"old-and-new-style", "page":3, "title":"Old Style and New Style magnetos", "text":"Identify the starting lever, inductor springs and igniter electrodes on the New Style drawing. For the Old Style M-1, K-26 and L-26 parts list, see printed page 49 on page 8 of this PDF."},
+    {"id":"types-1-and-2", "page":4, "title":"Webster Types No. 1 and No. 2", "text":"The two views distinguish the starting position from the running position and identify the push rod, clamp and locknuts."},
+    {"id":"tri-polar-levers", "page":5, "title":"Tri-Polar Oscillator levers", "text":"For the M-1, K-26 and L-26, Figure 1 identifies the starting lever A. Figure 2 shows the two positions of timing lever J."},
+    {"id":"weak-spark", "page":6, "title":"Weak spark or no spark", "text":"The factory sheet points to three places to check first. Figure 3 shows the contact adjustment. The other two checks cover the terminal wire and the stationary electrode insulation."},
+    {"id":"mounting-and-care", "page":7, "title":"Mounting, lubrication and care", "text":"The attachment notes identify the valve rod clamp, wedge and journal. The factory sheet also identifies the spring roller pins and warns against removing the magnets."},
+    {"id":"parts-lists", "page":12, "title":"Types 1-A and 2-C parts lists", "text":"The original lists on printed pages 53–54 match the drawings on PDF pages 26–27. Four push-rod part numbers are unclear in the scan and carry question marks in the restoration."},
+    {"id":"drawings", "page":16, "title":"Full-page engineering drawings", "text":"Pages 16–27 enlarge the original illustrations. Some fine lines have been manually retraced. Use the original scans on pages 8–15 to check the details."}
+  ],
+  "figure": {"name":"Timing-Preview.png","alt":"Hercules Figure 13 showing the timing lever, push rod and wedge","caption":"Figure 13 · Hercules Model S, printed page 50","page":17},
+  "sources": [
+    {"label":"Hercules Model S manual, printed pages 49–54", "url":"https://www.herculesengines.com/images/Manuals/Hercules_Model_S_Manual_Rev_3000-4-27.pdf#page=26"},
+    {"label":"Webster Electric Co., Instructions for Using Webster Tri-Polar Oscillator", "url":"https://www.herculesengines.com/images/Manuals/Webster_Instructions.pdf"}
+  ]
+}

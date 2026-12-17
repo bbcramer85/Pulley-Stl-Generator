@@ -11,6 +11,15 @@ npm run dev
 
 The main app runs at `/`, with calculators at `/#rpm-calculator` and `/#tractor`.
 
+## Adding a historical manual
+
+Each folder under `public/library/` creates one listing and one permanent reference page. Use `public/library/webster-magneto/manual.json` as the example.
+
+1. Make a folder with a short lowercase name such as `example-igniter`. Keep the name stable after publication. Readers will link to `/manuals/example-igniter`.
+2. Put only public release files there. Include the credited PDF, a preview image and `manual.json`. Everything in this folder is served publicly. Keep working files elsewhere.
+3. Enter the maker, category, model numbers, description, image description and sources. List the main PDF first in `files`. Page numbers in `sections` refer to the file's page count, starting at 1. Keep section IDs stable for citations. Remove `figure`, `viewer` and `viewerLabel` if unused. For the Webster release, copy the filenames already listed from `Webster sample/Crankin Cramers/` when replacing the PDFs and artwork.
+4. Run `node --test test/manuals.test.js`, then `npm run build`. Review the result at `/manuals` before publishing. The build creates the catalog, individual HTML pages, structured data, search entries and sitemap. A category selector appears once there are two categories.
+
 ## Production
 
 ```sh

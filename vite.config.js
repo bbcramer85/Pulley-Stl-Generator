@@ -1,6 +1,7 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import { guidePages } from "./server/guide-pages.js";
+import { localManuals } from "./server/manual-pages.js";
 import { counterFilePath, createCounterHandler, createCounterStore } from "./server/counters.js";
 
 function localCounters() {
@@ -22,7 +23,9 @@ export default defineConfig({
   build: {
     rollupOptions: { input: ["index.html", "hit-and-miss/index.html"] },
   },
-  plugins: [svelte(), localCounters(), guidePages()],
+  plugins: [svelte(), localCounters(), guidePages(), {
+    name: "manual-preview", configureServer: localManuals, configurePreviewServer: localManuals,
+  }],
   server: {
     host: "0.0.0.0",
   },

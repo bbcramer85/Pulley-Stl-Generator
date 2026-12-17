@@ -190,7 +190,7 @@ export function questions(key) {
   return items;
 }
 
-const origin = "https://crankincramers.com";
+export const origin = "https://crankincramers.com";
 
 export function pageMetadata(key) {
   const { title, description } = pages[key];

@@ -2649,6 +2649,18 @@ label.field-label { pointer-events: auto; }
   width: 36px; height: 36px; border: 1px solid #72897f; box-shadow: none; background: #315149;
 }
 .workshop-header .creator-name { color: white; font: 650 1.35rem/1.1 Georgia, serif; }
+.workshop-header .manuals-link {
+  display: inline-flex; align-items: center; gap: 6px; color: white;
+  font-size: .9rem; font-weight: 650; min-height: 40px; margin-left: auto;
+}
+.workshop-header .manuals-link:hover { text-decoration: underline; }
+.workshop-header .manuals-link svg { color: #eac58d; }
+@media (max-width: 460px) {
+  .workshop-header .manuals-link { font-size: .8rem; margin-right: 6px; }
+  .workshop-header .manuals-link svg { display: none; }
+  .workshop-header .creator-avatar { display: none; }
+  .workshop-header .creator-card .creator-name { font-size: clamp(.84rem, 4.3vw, 1.08rem); }
+}
 .workshop-header .creator-meta { color: #c5d5ca; font-size: .71rem; letter-spacing: .055em; }
 .task-nav {
   display: flex; gap: 2px; padding: 3px;
